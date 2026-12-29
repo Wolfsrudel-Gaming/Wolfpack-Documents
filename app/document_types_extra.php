@@ -177,7 +177,7 @@ function document_types_extra(): array
             'role'     => 'admin',
             'patient'  => 'none',
             'subject'  => 'employee',
-            'template' => 'dienstausweis',
+            'template' => 'idkarte',
             'card'     => true, // im Spiel als drehbare Karte statt Blatt auf dem Klemmbrett
             'kinds'    => '*',
             'valid'    => 'valid_until',
@@ -186,8 +186,7 @@ function document_types_extra(): array
                 ['name' => 'valid_until', 'label' => 'Gültig bis', 'type' => 'date', 'required' => true, 'width' => 'half'],
                 ['name' => 'photo_file', 'label' => 'Foto hochladen (empfohlen)', 'type' => 'image', 'width' => 'half', 'hint' => 'Wird verkleinert und im Ausweis gespeichert – erscheint immer, auch beim „Als Bild speichern“.'],
                 ['name' => 'photo', 'label' => 'oder Foto-URL (optional, sonst Initialen)', 'type' => 'text', 'placeholder' => 'https://…/foto.png', 'width' => 'half'],
-                ['name' => 'access', 'label' => 'Zugangsberechtigungen', 'type' => 'checkboxes', 'options' => [
-                    'klinik' => 'Klinik', 'op' => 'OP-Bereich', 'intensiv' => 'Intensivstation', 'btm' => 'BtM-Schrank', 'heli' => 'Hubschrauberlandeplatz', 'leitung' => 'Verwaltung / Leitung']],
+                ['name' => 'access', 'label' => 'Zugangsberechtigungen', 'type' => 'checkboxes', 'options' => id_access_all()], // je Fraktion eingeschränkt: id_access_form()
                 ['name' => 'blood_type', 'label' => 'Blutgruppe (Rückseite)', 'type' => 'text', 'width' => 'half'],
                 ['name' => 'emergency', 'label' => 'Notfallkontakt (Rückseite)', 'type' => 'text', 'width' => 'half'],
             ],

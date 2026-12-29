@@ -35,11 +35,19 @@ mit Tinteneffekt, handschriftliche Unterschrift, Barcode und QR-Code zur Echthei
 | OB | Operationsbericht | A4-Formular mit OP-Team, Zeiten, OPS, Verlauf | Arzt |
 | EW | Aufklärung und Einwilligung | A4 mit Risiken, Alternativen, Unterschrift Patient/in und Zeuge | Arzt |
 | DA | Dienstausweis | Scheckkarte (Vorder-/Rückseite) mit Foto/Initialen, Barcode, Hologramm | Personal |
+| DM | Dienstmarke im Lederetui (Stern, Schild oder Malteserkreuz je Behörde, Gold/Silber) | Etui, Vorder-/Rückseite | Personal |
+| BA | Besucherausweis | Umhängeausweis hochkant | alle |
+| PA, FS, RP, AT, LK, SB, PR | Personalausweis, Führerschein, Reisepass, Aufenthaltstitel, Lizenzkarte (Boot, Flug, Hubschrauber, Taxi, Angeln), Schwerbehinderten- und Presseausweis | Karte / Passbuch / Umhängeausweis | Verwaltung |
+| WK | Waffenschein-Karte | Scheckkarte | Polizei |
+| AA | Anwaltsausweis | Scheckkarte | Justiz |
+| KV, NA, OS | Krankenversicherungskarte, Notfallausweis, Organspendeausweis | Scheckkarte | Medizin |
 | BU | Beförderungs-/Ernennungs-/Ehrenurkunde | A4-Urkunde mit Goldrahmen und Siegel | Personal |
 | AN | Ausbildungs-/Qualifikationsnachweis | A4-Zertifikat | Personal |
 | AM | Abmahnung / Ermahnung | A4-Brief mit Empfangsbestätigung | Personal |
 | KD | Kündigung | A4-Brief mit Rückgabeliste und Empfangsbestätigung | Personal |
 | AV | Arbeitsvertrag | A4 mit Paragraphen, Unterschrift beider Seiten | Personal |
+
+**Ausweiskarten:** In der US-Gestaltung folgen Personalausweis, Führerschein und die übrigen staatlichen Karten dem Aufbau US-amerikanischer State-ID-Karten (nummerierte Felder mit Kürzeln, goldener Stern, „USA“). Wer am Ausstellungstag unter 21 ist, erhält Personalausweis und Führerschein hochkant mit „Unter 21 bis …“; maßgeblich ist das Geburtsdatum der Akte. Im Spiel neigen sich die Karten zur Maus, Hologramm und Glanz reagieren auf den Winkel – bei mäßigen Fälschungen bleibt die Folie stumpf, bei schlechten fehlt sie. Hintergründe, Folien, Leder und Marken liegen fertig gerechnet in `public/assets/img/card`; neu erzeugen lassen sie sich mit den Skripten in `bin/cards` (Python, für `render3d.py` zusätzlich Blender als Modul `bpy`), im Betrieb wird davon nichts benötigt.
 
 \* Wer welches Dokument ausstellen darf, ist pro Rang frei einstellbar (*Verwaltung → Ränge & Rechte*). Die Spalte zeigt die Vorbelegung.
 
@@ -135,6 +143,10 @@ Das Skript kann jederzeit erneut ausgeführt werden, z. B. um Domain oder Branch
 
 Voraussetzungen: Linux-Server mit Git und entweder **Docker** oder **nginx + PHP 8.2+ (php-fpm, pdo_mysql, gd, mbstring) + MariaDB**.
 
+> **Sicherheit (PHP2Shell, CVE-2026-109618/-109619):** Ohne Docker muss PHP mindestens 8.2.35, 8.3.36, 8.4.27 bzw. 8.5.12
+> sein oder das gepatchte Paket der Distribution (`sudo apt update && sudo apt upgrade`, danach PHP-FPM neu starten).
+> Das Docker-Image verwendet bereits PHP 8.3.38. Nach dem Update prüfen: `docker compose exec app php -v`.
+
 #### 1. Code holen
 
 Das Repository ist privat, der Server braucht daher einen **Deploy-Key** (nur Lesezugriff):
@@ -149,7 +161,7 @@ Den angezeigten Schlüssel in GitHub unter **Repository → Settings → Deploy 
 
 ```bash
 sudo mkdir -p /var/www/sams && sudo chown sams:www-data /var/www/sams
-sudo -u sams git clone git@github.com:Wolfsrudel-Gaming/SAMS-Documents.git /var/www/sams
+sudo -u sams git clone git@github.com:Wolfsrudel-Gaming/Wolfpack-Documents.git /var/www/sams
 cd /var/www/sams
 sudo -u sams cp .env.example .env
 sudo -u sams nano .env        # Passwörter, APP_URL, UPDATE_BRANCH setzen

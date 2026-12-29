@@ -4,6 +4,13 @@
     src: url("../fonts/signature.woff2") format("woff2");
     font-display: block;
 }
+/* Kartenschriften: Archivo Narrow und Cinzel (SIL OFL 1.1, fonts/OFL-*.txt), WP OCR (eigene Zeichnung, bin/cards/ocrfont.py) */
+@font-face { font-family: "WP Card"; font-weight: 400; src: url("../fonts/card-ext-400.woff2") format("woff2"); unicode-range: U+0100-02FF, U+1E00-1EFF, U+20A0-20CF; font-display: block; }
+@font-face { font-family: "WP Card"; font-weight: 700; src: url("../fonts/card-ext-700.woff2") format("woff2"); unicode-range: U+0100-02FF, U+1E00-1EFF, U+20A0-20CF; font-display: block; }
+@font-face { font-family: "WP Card"; font-weight: 400; src: url("../fonts/card-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027; font-display: block; }
+@font-face { font-family: "WP Card"; font-weight: 700; src: url("../fonts/card-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027; font-display: block; }
+@font-face { font-family: "WP OCR"; src: url("../fonts/wpocr.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "WP Title"; src: url("../fonts/card-title.woff2") format("woff2"); font-display: block; }
 
 .doc-stage { display: flex; flex-direction: column; align-items: center; gap: 10mm; padding: 8mm 0 12mm; overflow-x: auto; }
 .doc-wrap { display: flex; flex-direction: column; align-items: center; gap: 10mm; }
@@ -328,39 +335,6 @@
 /* Dienstausweis (ID-1) */
 .paper.idcard { width: 85.6mm; height: 54mm; border-radius: 3.2mm; padding: 0; display: flex; flex-direction: column; font-size: 6.5pt; line-height: 1.25; background: linear-gradient(135deg, #ffffff 0%, #eef3fa 55%, #dfe8f5 100%); }
 .paper.idcard .watermark { font-size: 20pt; }
-.id-band { display: flex; align-items: center; gap: 2mm; background: var(--id, #0b4f9c); color: #fff; padding: 1.6mm 3mm; }
-.id-band b { display: block; font-size: 7pt; letter-spacing: .02em; }
-.id-band span { font-size: 5.5pt; opacity: .85; text-transform: uppercase; letter-spacing: .08em; }
-.id-logo { width: 7mm; height: 7mm; background: #fff; border-radius: 50%; padding: .5mm; }
-.id-body { display: flex; gap: 3mm; padding: 2.2mm 3mm 0; flex: 1; }
-.id-photo { width: 21mm; height: 27mm; border: .3mm solid #9aa9bd; background: #cfd9e6; display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; border-radius: .8mm; }
-.id-photo img { width: 100%; height: 100%; object-fit: cover; }
-.id-photo span { font-size: 18pt; font-weight: 700; color: #5d6f88; }
-.id-data { flex: 1; min-width: 0; }
-.id-name { font-size: 9.5pt; font-weight: 800; color: #10233f; line-height: 1.1; }
-.id-func { font-size: 7pt; font-weight: 700; color: #c8102e; text-transform: uppercase; letter-spacing: .03em; margin-top: .6mm; }
-.id-dep { font-size: 6pt; color: #3a4a60; margin-top: .4mm; }
-.id-data dl { display: grid; grid-template-columns: auto 1fr; gap: .3mm 2mm; margin: 1.6mm 0 0; }
-.id-data dt { color: #5d6f88; font-size: 5.5pt; text-transform: uppercase; }
-.id-data dd { margin: 0; font-weight: 700; font-size: 7pt; }
-.id-bar { padding: 0 3mm 1.4mm 27mm; }
-.id-bar .barcode { width: 100%; height: 5mm; }
-.id-holo { position: absolute; right: 3mm; bottom: 7.5mm; width: 9mm; height: 9mm; border-radius: 50%; background: conic-gradient(from 30deg, #f5d0fe, #bfdbfe, #bbf7d0, #fde68a, #fecaca, #f5d0fe); opacity: .55; mix-blend-mode: multiply; }
-.id-strip { height: 8mm; background: #1d1d1d; margin-top: 3.5mm; }
-.id-back { padding: 2mm 3mm 1.5mm; display: flex; flex-direction: column; flex: 1; }
-.id-back-grid { display: grid; grid-template-columns: 1fr auto; gap: .8mm 3mm; }
-.id-back-grid .wide { grid-column: span 2; }
-.id-back-grid .fl { display: block; font-size: 5pt; color: #5d6f88; text-transform: uppercase; }
-.id-back-grid b { font-size: 6.5pt; }
-.id-note { font-size: 4.8pt; color: #3a4a60; margin: 1mm 0 0; line-height: 1.25; }
-.id-back-foot { display: flex; align-items: flex-end; gap: 2mm; margin-top: auto; }
-.id-qr { width: 10mm; height: 10mm; flex: none; }
-.id-issuer { flex: 1; display: flex; flex-direction: column; border-bottom: 0; }
-.id-issuer .sig-img { max-height: 7mm; max-width: 30mm; margin: 0; }
-.id-issuer .sig-font { font-size: 12pt; margin: 0; }
-.id-issuer span { font-size: 4.8pt; color: #5d6f88; border-top: .2mm solid #777; padding-top: .3mm; }
-.id-seal { width: 12mm; opacity: .8; }
-.id-code { font-size: 4.8pt; color: #777; text-align: right; margin-top: .5mm; }
 @media print { .paper.idcard { break-after: auto; page-break-after: auto; margin: 0 0 4mm; } }
 
 /* Urkunden und Zertifikate */
@@ -448,6 +422,12 @@
 .forged.q-low .paper * { font-family: "Times New Roman", Times, serif !important; }
 .forged.q-low .sig-stamp { filter: blur(1.1px) grayscale(.3); transform: translate(4mm, -2mm) rotate(-6deg); opacity: .6; }
 .forged.q-low .doc-logo, .forged.q-low .lh-name, .forged.q-low .seal, .forged.q-low .psec { filter: hue-rotate(28deg) saturate(.6) contrast(.9); }
+/* Ausweiskarten: mäßige Fälschung mit falschem Farbton und verrutschtem Siegel, schlechte ohne Hologramm und unscharf */
+.forged.q-hi .idc-foil { filter: saturate(.55); } .forged.q-mid .idc-foil { filter: saturate(.12); opacity: .4 !important; } .forged.q-low .idc-foil { display: none; }
+/* Echte Folie wechselt beim Kippen die Farbe (--foil aus doc.php), mäßige Fälschungen bleiben stumpf */
+.forged.q-mid .idc-foil .a { opacity: 1; } .forged.q-mid .idc-foil .b { display: none; }
+.forged.q-mid .idc-art, .forged.q-mid .idc-img { filter: hue-rotate(16deg) saturate(.72); } .forged.q-mid .idc-seal { transform: translate(1.4mm, -.8mm) rotate(9deg); filter: blur(.4px); }
+.forged.q-low .idc-art, .forged.q-low .idc-img { filter: hue-rotate(30deg) saturate(.5) contrast(.86) blur(.35px); } .forged.q-low .idc-seal { transform: translate(2.2mm, 1mm) rotate(-14deg); filter: blur(.9px) grayscale(.4); } .forged.q-low .idc-hand { font-size: 2.3mm !important; } .forged.q-low .idc-photo { transform: translate(.6mm, .4mm) rotate(-1.2deg); }
 .forged.q-low .qr, .forged.q-low .df-barcode { filter: blur(1.2px); }
 
 /* ---------------------------------------------------- US-Vorlagenset: Prescription */
@@ -770,46 +750,6 @@
 .us-gen-signame { line-height: 1.35; margin-top: 1mm; }
 .us-gen-cosign { margin-top: 6mm; }
 /* Dienstausweis (US-Behördenausweis, CR80) */
-.paper.idcard.us-gen-id { background: linear-gradient(160deg, #ffffff 0%, #f2f5fa 58%, #e2e9f3 100%); font-family: Arial, Helvetica, sans-serif; color: #10233f; }
-.paper.idcard.us-gen-id::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, rgba(19, 41, 75, .035) 0 .4mm, transparent .4mm 1.6mm); pointer-events: none; }
-.paper.idcard.us-gen-id .fl { display: block; font-size: 4.5pt; color: #5d6f88; text-transform: uppercase; letter-spacing: .05em; line-height: 1.15; }
-.us-gen-id-top { display: flex; align-items: center; gap: 2mm; background: #13294b; color: #fff; padding: 1.2mm 3mm; border-bottom: .8mm solid #c9a227; position: relative; flex: none; }
-.us-gen-id-logo { width: 8.4mm; height: 8.4mm; background: #fff; border-radius: 50%; padding: .5mm; object-fit: contain; flex: none; }
-.us-gen-id-agency { min-width: 0; }
-.us-gen-id-agency small { display: block; font-size: 4.8pt; letter-spacing: .3em; color: #e9d48a; }
-.us-gen-id-agency b { display: block; font-size: 7.2pt; letter-spacing: .04em; line-height: 1.1; }
-.us-gen-id-main { display: flex; gap: 2.6mm; padding: 1.8mm 3mm 0; flex: 1; min-height: 0; position: relative; }
-.us-gen-id-photo { width: 21mm; height: 27mm; flex: none; border: .4mm solid #13294b; background: #cfd9e6; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.us-gen-id-photo img { width: 100%; height: 100%; object-fit: cover; }
-.us-gen-id-photo span { font-size: 17pt; font-weight: 700; color: #5d6f88; }
-.us-gen-id-data { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.us-gen-id-name { font-size: 8.4pt; font-weight: 800; line-height: 1.1; letter-spacing: .02em; }
-.us-gen-id-title { align-self: flex-start; margin-top: .7mm; background: #8a1c1c; color: #fff; font-size: 5.6pt; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: .3mm 1.4mm; max-width: 100%; }
-.us-gen-id-dep { font-size: 5.2pt; color: #3a4a60; margin-top: .4mm; }
-.us-gen-id-data dl { display: grid; grid-template-columns: auto 1fr; gap: 0 2mm; margin: .9mm 0 0; }
-.us-gen-id-data dt { color: #5d6f88; font-size: 4.6pt; text-transform: uppercase; letter-spacing: .05em; align-self: center; }
-.us-gen-id-data dd { margin: 0; font-weight: 700; font-size: 6.2pt; }
-.us-gen-id-data dd.us-gen-id-exp { color: #8a1c1c; }
-.us-gen-id-sig { margin-top: auto; display: flex; flex-direction: column; width: 31mm; padding-bottom: .4mm; }
-.us-gen-id-sig .sig-img { align-self: flex-start; width: auto; max-height: 6mm; max-width: 29mm; margin: 0 0 -.6mm; }
-.us-gen-id-sig .sig-font { align-self: flex-start; font-size: 11pt; margin: 0 0 -.6mm; }
-.us-gen-id-sig span { font-size: 4.2pt; color: #5d6f88; border-top: .2mm solid #777; text-transform: uppercase; letter-spacing: .05em; padding-top: .2mm; }
-.us-gen-id-strip { background: #13294b; color: #e9d48a; text-align: center; font-size: 6pt; font-weight: 800; letter-spacing: .45em; padding: .7mm 0 .6mm; flex: none; margin-top: 1mm; }
-.us-gen-id-holo { position: absolute; right: 3.5mm; bottom: 6.5mm; width: 10mm; height: 10mm; border-radius: 50%; background: conic-gradient(from 30deg, #f5d0fe, #bfdbfe, #bbf7d0, #fde68a, #fecaca, #f5d0fe); opacity: .5; mix-blend-mode: multiply; }
-.us-gen-id-mag { height: 8mm; background: linear-gradient(#1b1b1b, #2e2e2e 60%, #1b1b1b); margin-top: 3mm; flex: none; }
-.us-gen-id-back { padding: 1.3mm 3mm 1mm; display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
-.us-gen-id-bgrid { display: grid; grid-template-columns: 1fr auto; gap: .3mm 3mm; }
-.us-gen-id-bgrid .wide { grid-column: span 2; }
-.us-gen-id-bgrid b { font-size: 5.8pt; }
-.paper.idcard.us-gen-id .us-gen-id-note { font-size: 4.4pt; color: #3a4a60; margin: .6mm 0 0; line-height: 1.2; }
-.us-gen-id-return { font-size: 4.9pt; border: .2mm dashed #8a96a8; padding: .4mm 1mm; margin-top: .6mm; line-height: 1.2; }
-.us-gen-id-bfoot { display: flex; align-items: flex-end; gap: 2mm; margin-top: auto; }
-.us-gen-id-qr { width: 9mm; height: 9mm; flex: none; }
-.us-gen-id-bc { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; font-size: 4.6pt; }
-.us-gen-id-bc .barcode { width: 100%; height: 5.5mm; }
-.us-gen-id-seal { width: 10mm; flex: none; opacity: .85; }
-.us-gen-id-issuer { font-size: 4.2pt; color: #5d6f88; margin-top: .4mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.us-gen-id-code { font-size: 4.2pt; color: #777; text-align: right; }
 /* Urkunde (Certificate of Promotion) */
 .paper.letter.us-gen-cert { padding: 7mm; background: #fffdf6; }
 .us-gen-cert-frame { flex: 1; display: flex; position: relative; padding: 3.6mm; background: repeating-linear-gradient(45deg, #9a7b1c 0 .5mm, #f4e6b8 .5mm 1.4mm); }
@@ -921,7 +861,9 @@
 .us-gen-ok { color: #1e6b3a; font-weight: 700; }
 .us-gen-bad { color: #a00; font-weight: 700; }
 .us-gen-na { color: #777; }
-.us-gen-pulhes { border: .3mm solid #222; border-bottom: 0; padding: 1mm 2mm 2mm; }
+/* Rezept: Unterschriftsbild in der Zeile halten */
+.us-rx-sign { font-size: 6.5pt; color: #444; } .us-rx-sign .sig-area { height: 10mm; display: flex; align-items: flex-end; justify-content: center; } .us-rx-sign .sig-img { position: static; max-width: 100%; max-height: 10mm; height: auto; width: auto; margin: 0; }
+.us-gen-pulhes { break-inside: avoid; border: .3mm solid #222; border-bottom: 0; padding: 1mm 2mm 2mm; }
 .us-gen-pulhes-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2mm; margin-top: 1mm; }
 .us-gen-pulhes-box { border: .4mm solid #222; text-align: center; display: flex; flex-direction: column; align-items: center; padding-bottom: 1mm; }
 .us-gen-pulhes-box b { font-size: 11pt; background: #222; color: #fff; width: 100%; }
@@ -963,3 +905,45 @@
 .paper.us-cert .us-foot { margin-bottom: 8mm; }
 .us-sigs:has(.us-sig:nth-child(4)) { flex-wrap: nowrap; }
 .us-sigs:has(.us-sig:nth-child(4)) .us-sig { flex: 1 1 36mm; min-width: 0; }
+
+/* ============================================== Ausweiskarten (app/idcard.php): Ebenen aus Bildflächen, SVG und HTML */
+.paper.idcard.idc { background: #fff; display: block; line-height: 1; overflow: hidden; }
+.idc .idc-img { position: absolute; display: block; max-width: none; }
+.idc .idc-foil { position: absolute; } .idc-foil img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .idc-foil .a { opacity: calc(1 - var(--foil, 0)); } .idc-foil .b { opacity: var(--foil, 0); }
+.paper.idcard.idc.vert { width: 54mm; height: 85.6mm; } .paper.idcard.idc.pass { width: 125mm; height: 88mm; border-radius: 2.2mm; }
+.idc .idc-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.idc > div, .idc > span { position: absolute; }
+.idc-photo { overflow: hidden; } .idc-photo img, .idc-photo svg { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; display: block; }
+.idc-photo img.ov { position: absolute; inset: 0; object-position: 0 50%; opacity: .2; filter: none !important; }
+.idc-photo.ghost { opacity: .42; border-radius: 45%; } .idc-photo.ghost img, .idc-photo.gray img { filter: grayscale(1) contrast(1.05); } .idc-photo.ghost.gold { opacity: .62; border-radius: 50% 50% 46% 46%; }
+.idc-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.idc-seal { position: absolute; opacity: .82; } .idc-seal .seal-svg { transform: none !important; } .idc-seal g[filter] { filter: none; }
+.idc-qr .qr, .idc-qr svg { width: 100% !important; height: 100% !important; display: block; margin: 0; }
+.idc-bc svg { width: 100%; height: 100%; display: block; }
+.idc-hand { font-family: "SAMS Signature", "Segoe Script", cursive; color: #15204a; white-space: nowrap; line-height: 1; transform: rotate(-2deg); transform-origin: 0 100%; }
+.idc-sig { display: flex; align-items: flex-end; } .idc-sig .sig-img { max-width: 100%; max-height: 100%; margin: 0; } .idc-sig .sig-font { font-size: 9pt; margin: 0; }
+.idc .watermark { z-index: 9; font-size: 20pt; }
+@page idcard { size: 100mm 150mm; margin: 6mm; }
+@page idtall { size: 100mm 200mm; margin: 6mm; }
+@page idpass { size: 140mm 200mm; margin: 6mm; }
+@media print { .paper.idcard.idc { page: idcard; break-inside: avoid; min-height: 0; } .paper.idcard.idc.vert { page: idtall; } .paper.idcard.idc.pass { page: idpass; } }
+
+/* US-Gestaltung: dichtere Formulare, Daumenabdruck neben der Unterschrift, Schriftsatzraster, Druck auf US Letter */
+.paper.us .us-body > .us-sec { margin-bottom: -2mm; border-bottom: .3mm solid #222; }
+.us-sigrow { display: flex; gap: 6mm; align-items: flex-end; } .us-sigrow .us-sigs { flex: 1; margin-top: 4mm; } .us-sigrow .us-idrow { flex: none; }
+.us-sigrow .us-thumb-box { height: 26mm; width: 21mm; margin: 0 auto; } .us-sigrow .us-photo { width: 26mm; height: 33mm; }
+.us-sig { min-width: 0; } .us-sig-area .sig-img { max-width: 92%; margin-left: 1mm; } .us-sig-area .sig-font { font-size: 17pt; margin: 0 0 -1mm 2mm; }
+.paper.us-cert .us-para { line-height: 1.45; margin-bottom: 1mm; }
+.us-cert .us-valid { align-self: center; }
+.us-strips { display: grid; gap: .6mm; } .us-strip { display: flex; align-items: baseline; gap: 4mm; padding: 1.6mm 4mm; opacity: .38; border-top: .3mm dashed #fff; } .us-strip b { font-size: 12pt; letter-spacing: .08em; } .us-strip span { flex: 1; } .us-strip i { font-style: normal; font-weight: 800; font-size: 13pt; line-height: 1; }
+.us-strip.on { opacity: 1; outline: .7mm solid #111; }
+.us-fit { transform-origin: 0 0; display: flex; flex-direction: column; flex: none; }
+.paper.us-ruled .us-body { gap: 0; padding-bottom: 0; } .paper.us-ruled .us-prose, .paper.us-ruled .us-para { line-height: var(--pl) !important; margin-bottom: 0; } .paper.us-ruled .us-prose .mono, .paper.us-ruled .us-prose .printed { line-height: 1; }
+.paper.us-ruled .us-lines { display: block; } .paper.us-ruled .us-lines span { display: block; height: var(--pl); line-height: var(--pl); }
+@page usletter { size: Letter; margin: 0; }
+@media print {
+    .paper.letter { page: usletter; min-height: 278.6mm; }
+    .us-cell, .us-sigs, .us-sigrow, .us-review, .us-box, .us-caption, .us-foot, .us-para, .us-tear { break-inside: avoid; }
+    .us-sec { break-after: avoid; }
+    .paper.us-long > * { zoom: .92; }
+}

@@ -58,15 +58,22 @@ header('Cache-Control: private, max-age=60');
     .card-scene { perspective: 1400px; }
     .card3d { position: relative; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.2, .7, .2, 1); cursor: grab; }
     .card3d.dragging { transition: none; cursor: grabbing; }
-    .card3d .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+    .card3d .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform: translateZ(1.2px); }
     .card3d .face.front { position: relative; }
-    .card3d .face.back { transform: rotateY(180deg); }
-    .card3d .paper.idcard { margin: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .55); }
-    .card3d .face::after { content: ''; position: absolute; inset: 0; border-radius: 3.2mm; pointer-events: none; mix-blend-mode: soft-light;
-        background: linear-gradient(calc(110deg + var(--ry, 0deg)), transparent 30%, rgba(255, 255, 255, .55) 45%, rgba(120, 200, 255, .35) 50%, rgba(255, 160, 220, .3) 55%, transparent 70%); }
+    .card3d .face.back { transform: rotateY(180deg) translateZ(1.2px); }
+    .card3d .paper.idcard { margin: 0; box-shadow: none; }
+    .card3d .edge { position: absolute; inset: .3px; border-radius: 3.2mm; background: #cfd5d9; }
+    .card3d.leather .edge { background: #15100d; } .card3d.pass .edge { border-radius: 2.2mm; background: #e9e4d6; }
+    .card-shadow { position: absolute; inset: 4% 3%; border-radius: 6mm; background: rgba(0, 0, 0, .55); filter: blur(16px); transform: translate3d(calc(var(--lx, 0) * -10px), 14px, -30px); opacity: var(--shade, 1); }
+    /* Lichtreflex wandert mit der Neigung über die Oberfläche */
+    .card3d .face::after { content: ''; position: absolute; inset: 0; border-radius: 3.2mm; pointer-events: none;
+        background: linear-gradient(112deg, transparent 32%, rgba(255, 255, 255, .10) 42%, rgba(255, 255, 255, .42) 49%, rgba(255, 255, 255, .12) 55%, transparent 66%) no-repeat;
+        background-size: 260% 100%; background-position: calc(50% + var(--lx, 0) * 78%) 0; opacity: calc(.25 + .75 * var(--tilt, 0)); }
+    .card3d.leather .face::after { opacity: calc(.45 * var(--tilt, 0)); }
+    .card3d .idc-foil.sheet { opacity: calc(.16 + .5 * var(--tilt, 0)) !important; }
     .card-hint { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font: 12px system-ui, sans-serif; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 2px #000; }
 </style>
-<div class="card-scene"><div class="card3d" id="card"><div class="face front"></div><div class="face back"></div></div></div>
+<div class="card-scene"><div class="card3d" id="card"><div class="card-shadow"></div><div class="edge" style="transform:translateZ(-.8px)"></div><div class="edge"></div><div class="edge" style="transform:translateZ(.8px)"></div><div class="face front"></div><div class="face back"></div></div></div>
 <div class="card-hint">Klicken: umdrehen · Ziehen: Karte drehen · ESC: schließen</div>
 <div id="src" hidden><?= $html ?></div>
 <?php else: ?>
@@ -82,15 +89,24 @@ header('Cache-Control: private, max-age=60');
         var front = src.querySelector('.paper.idcard.front') || src.querySelector('.paper'), back = src.querySelector('.paper.idcard.back');
         if (front) { card.querySelector('.face.front').appendChild(front); }
         if (back) { card.querySelector('.face.back').appendChild(back); } else { card.querySelector('.face.back').remove(); }
-        var ry = 0, rx = 0, base = 0, start = null, moved = 0, scale = 1;
+        ['leather', 'pass'].forEach(function (c) { if (front && front.classList.contains(c)) { card.classList.add(c); } });
+        var ry = 0, rx = 0, base = 0, hx = 0, hy = 0, start = null, moved = 0, scale = 1, sharp = 1.25;
         function fit() {
+            card.style.zoom = 1;
             var w = card.offsetWidth || 323, h = card.offsetHeight || 204;
             scale = Math.min((window.innerWidth * 0.86) / w, (window.innerHeight * 0.78) / h, 3.2);
+            // zoom statt scale(): gekippte Karten zeichnet der Browser sonst in Originalgröße und zieht sie unscharf auf
+            card.style.zoom = scale * sharp;
             apply();
         }
         function apply() {
-            card.style.transform = 'scale(' + scale + ') rotateX(' + rx + 'deg) rotateY(' + ry + 'deg)';
-            card.style.setProperty('--ry', ((ry % 360) + 360) % 360 + 'deg');
+            card.style.transform = 'scale(' + 1 / sharp + ') rotateX(' + (rx + hy) + 'deg) rotateY(' + (ry + hx) + 'deg)';
+            // Winkel der sichtbaren Seite zur Kamera (−90…90): steuert Glanz und Farbwechsel der Folie
+            var a = (((ry + hx) % 180) + 270) % 180 - 90, v = a + (rx + hy) * 0.8;
+            card.style.setProperty('--shade', Math.pow(Math.cos(a * Math.PI / 180), 2).toFixed(3));
+            card.style.setProperty('--lx', (Math.max(-60, Math.min(60, a)) / 45).toFixed(3));
+            card.style.setProperty('--tilt', Math.min(1, (Math.abs(a) + Math.abs(rx + hy)) / 22).toFixed(3));
+            card.style.setProperty('--foil', (0.5 - 0.5 * Math.cos(v * 0.16)).toFixed(3));
         }
         card.addEventListener('pointerdown', function (e) { start = { x: e.clientX, y: e.clientY, ry: ry }; moved = 0; card.setPointerCapture(e.pointerId); card.classList.add('dragging'); });
         card.addEventListener('pointermove', function (e) {
@@ -99,6 +115,13 @@ header('Cache-Control: private, max-age=60');
             moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
             ry = start.ry + dx * 0.6;
             rx = Math.max(-35, Math.min(35, -dy * 0.35));
+            apply();
+        });
+        // Ohne Ziehen: die Karte neigt sich leicht zur Maus, damit Folie und Glanz leben
+        window.addEventListener('pointermove', function (e) {
+            if (start) { return; }
+            hx = (e.clientX / window.innerWidth - 0.5) * 22;
+            hy = (0.5 - e.clientY / window.innerHeight) * 16;
             apply();
         });
         function release() {

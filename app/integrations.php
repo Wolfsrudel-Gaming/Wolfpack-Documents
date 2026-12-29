@@ -408,7 +408,7 @@ function person_check_data(string $cid): array
         $licenses['weapon'] = $licenses['weapon'] ?: (string) ($x['license_weapon'] ?? '');
     }
     $permits = all("SELECT d.type, d.number, d.valid_until, d.faction_id FROM documents d JOIN patients p ON p.id = d.patient_id
-        WHERE p.citizen_id = ? AND d.status = 'valid' AND d.type IN ('pd_waffenschein', 'gov_genehmigung') AND (d.valid_until = '' OR d.valid_until >= ?)", [$cid, date('Y-m-d')]);
+        WHERE p.citizen_id = ? AND d.status = 'valid' AND d.type IN ('pd_waffenschein', 'pd_waffenkarte', 'gov_genehmigung') AND (d.valid_until = '' OR d.valid_until >= ?)", [$cid, date('Y-m-d')]);
     $hits = wanted_lookup($cid);
     return ['ok' => true, 'wanted' => $hits !== [], 'warrant' => (bool) array_filter($hits, fn($w) => $w['source'] === 'warrant'),
         'danger' => $hits ? max(array_map(fn($w) => (int) $w['danger'], $hits)) : 0,

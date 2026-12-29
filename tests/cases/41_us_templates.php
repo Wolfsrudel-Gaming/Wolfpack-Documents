@@ -39,8 +39,8 @@ check(tval("SELECT value FROM settings WHERE name = 'doc_region'") === 'us', 'US
 
 $german = '/[äöüÄÖÜß]|\b(und|oder|der|die|das|nicht|Datum|Unterschrift|Uhrzeit|Anschrift|Geburtsdatum|Bescheinigung|Ausgestellt|Seite|Blatt|Arzt|Ärztin|Patient\/in|Behörde|Aktenzeichen|Bürger-ID|gültig|bis|vom|am|im|für|mit|von|zur|zum|ja|nein)\b/u';
 $sampleNames = [];
-foreach (tdb()->query('SELECT first_name, last_name FROM patients UNION SELECT name, title FROM users')->fetchAll() as $r) {
-    foreach ($r as $v) {
+foreach (tdb()->query('SELECT first_name, last_name, address FROM patients UNION SELECT name, title, department FROM users')->fetchAll(PDO::FETCH_NUM) as $r) {
+    foreach ([...$r, ...array_map(fn($v) => mb_strtoupper((string) $v), $r)] as $v) { // auf Ausweisen in Großbuchstaben
         if (mb_strlen((string) $v) > 2) {
             $sampleNames[] = (string) $v;
         }
@@ -148,6 +148,22 @@ if ($shot = getenv('SAMS_SHOT_DIR')) {
     exec('node ' . escapeshellarg("$shot/shot_us.js") . ' 2>&1', $shotOut);
     echo implode("\n", $shotOut);
 }
+
+// Rechte nur für Ränge der passenden Rolle (DNR/POLST nur für Ärzte, nicht für Sanitäter)
+check((bool) tval("SELECT 1 FROM rank_permissions WHERE permission = 'documents.issue.us_dnr'")
+    && !tval("SELECT 1 FROM rank_permissions rp JOIN ranks r ON r.id = rp.rank_id WHERE rp.permission = 'documents.issue.us_dnr' AND (r.name LIKE '%sanitäter%' OR r.name LIKE 'Notfall%')"), 'DNR/POLST nur für Ärzte, nicht für Sanitäter');
+// US-eigenes Dokument bleibt nach dem Zurückschalten auf deutsche Gestaltung bedienbar
+$admin->post('/index.php?p=factions', ['action' => 'switch', 'faction_id' => '1']);
+$admin->get('/index.php?p=document_new&type=us_hipaa&patient=1');
+$admin->post('/index.php?p=document_new&type=us_hipaa', ['type' => 'us_hipaa', 'patient_id' => '1', 'action' => 'issue', 'sig_mode' => 'live', 'live_signature' => TEST_SIGNATURE,
+    'd[empfaenger]' => 'Los Santos Police Department', 'd[gueltig_bis]' => date('Y-m-d', strtotime('+30 days'))]);
+$hid = (int) tval("SELECT id FROM documents WHERE type = 'us_hipaa' ORDER BY id DESC LIMIT 1");
+check($hid > 0 && is_array(json_decode((string) tval('SELECT data FROM documents WHERE id = ?', [$hid]), true)['_tpl'] ?? null), 'US-Dokument friert seine Vorlage ein (_tpl)');
+texec("UPDATE settings SET value = 'de' WHERE name = 'doc_region'");
+$admin->get("/index.php?p=document&id=$hid");
+check($admin->status === 200 && $admin->has('class="paper letter us') && !$admin->has('Unbekannte Dokumentart'), 'US-Dokument bleibt nach Zurückschalten auf deutsche Gestaltung ansehbar (in seiner Gestaltung)');
+check((new Client(TEST_BASE))->get('/verify.php?c=' . tval('SELECT verify_code FROM documents WHERE id = ?', [$hid]))->has('echt und gültig'), 'Echtheitsprüfung des US-Dokuments nach dem Zurückschalten');
+texec("UPDATE settings SET value = 'us' WHERE name = 'doc_region'");
 
 // Älteres deutsches Dokument bleibt deutsch
 if ($deDoc) {

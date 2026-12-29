@@ -115,7 +115,7 @@ function portal_documents(array $c): array
 }
 
 /** Dokumentarten anderer Behörden, die Bürger im Portal sehen (an sie gerichtete Bescheide und Erlaubnisse). */
-const PORTAL_CROSS_TYPES = ['rechnung', 'pd_waffenschein', 'pd_platzverweis', 'doj_ladung', 'doj_strafbefehl', 'doj_urteil', 'fd_bescheinigung', 'gov_bescheid', 'gov_genehmigung', 'gov_bescheinigung', 'gov_gewerbe'];
+const PORTAL_CROSS_TYPES = ['rechnung', 'pd_waffenschein', 'pd_waffenkarte', 'gov_ausweis', 'gov_fuehrerschein', 'gov_reisepass', 'gov_aufenthalt', 'gov_lizenz', 'gov_behinderung', 'gov_presse', 'doj_anwaltsausweis', 'pd_platzverweis', 'doj_ladung', 'doj_strafbefehl', 'doj_urteil', 'fd_bescheinigung', 'gov_bescheid', 'gov_genehmigung', 'gov_bescheinigung', 'gov_gewerbe'];
 
 /** Fraktionen, bei denen man sich über das Portal bewerben kann. */
 function portal_factions(): array
