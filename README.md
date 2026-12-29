@@ -47,6 +47,8 @@ mit Tinteneffekt, handschriftliche Unterschrift, Barcode und QR-Code zur Echthei
 | KD | Kündigung | A4-Brief mit Rückgabeliste und Empfangsbestätigung | Personal |
 | AV | Arbeitsvertrag | A4 mit Paragraphen, Unterschrift beider Seiten | Personal |
 
+**Ausweiskarten:** In der US-Gestaltung folgen Personalausweis, Führerschein und die übrigen staatlichen Karten dem Aufbau US-amerikanischer State-ID-Karten (nummerierte Felder mit Kürzeln, goldener Stern, „USA“). Wer am Ausstellungstag unter 21 ist, erhält Personalausweis und Führerschein hochkant mit „Unter 21 bis …“; maßgeblich ist das Geburtsdatum der Akte. Im Spiel neigen sich die Karten zur Maus, Hologramm und Glanz reagieren auf den Winkel – bei mäßigen Fälschungen bleibt die Folie stumpf, bei schlechten fehlt sie. Hintergründe, Folien, Leder und Marken liegen fertig gerechnet in `public/assets/img/card`; neu erzeugen lassen sie sich mit den Skripten in `bin/cards` (Python, für `render3d.py` zusätzlich Blender als Modul `bpy`), im Betrieb wird davon nichts benötigt.
+
 \* Wer welches Dokument ausstellen darf, ist pro Rang frei einstellbar (*Verwaltung → Ränge & Rechte*). Die Spalte zeigt die Vorbelegung.
 
 Jedes Dokument erhält eine fortlaufende Nummer (z. B. `SAMS-AU-2026-00042`) und einen Prüfcode.

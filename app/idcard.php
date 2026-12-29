@@ -4,17 +4,33 @@ defined('SAMS_ROOT') || exit;
 
 /**
  * Zeichenwerkzeuge für Ausweiskarten. Jede Kartenseite ist ein SVG in Millimetern (ID-1: 85,6 × 54 mm, hochkant 54 × 85,6,
- * Reisepass 125 × 88); Fotos, Unterschriften, Logos und QR-Code liegen als HTML darüber, damit „Als Bild speichern“
- * und die drehbare Karte im Spiel sie mitnehmen. Die Sicherheitsmerkmale (Guillochen, Rosetten, Mikroschrift, Hologramm)
- * sind reine Spielgrafik des fiktiven Staats San Andreas.
+ * Reisepass 125 × 88); Fotos, Unterschriften, Logos und QR-Code liegen als HTML dazwischen, gezeichnet wird streng der Reihe
+ * nach. Linienstich, Folien, Metall und Leder sind Bilder aus public/assets/img/card (Erzeugung: bin/cards). Alles ist reine
+ * Spielgrafik des fiktiven Staats San Andreas.
  */
 final class IdCard
 {
+    /** Zeichenbreiten der Kartenschrift in Hundertsteln (normal, fett); Reihenfolge wie CHARS. */
+    private const CHARS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÄÖÜäöüßéèçñ–…·’';
+    private const W = [
+        [23, 23, 29, 46, 46, 73, 55, 16, 27, 27, 32, 48, 23, 27, 23, 23, 46, 46, 46, 46, 46, 46, 46, 46, 46, 46, 23, 23, 48, 48, 48, 46, 83, 55, 55, 59, 59, 55, 50, 64, 59, 23, 41, 55, 46, 68, 59, 64, 55, 64, 59, 55, 50, 59, 55, 77, 55, 55, 50, 23, 23, 23, 38, 46, 27, 46, 46, 41, 46, 46, 23, 46, 46, 23, 18, 41, 18, 68, 46, 46, 46, 46, 27, 41, 23, 46, 41, 59, 41, 41, 41, 27, 21, 27, 48, 55, 64, 59, 46, 46, 46, 50, 46, 46, 41, 46, 46, 82, 23, 18],
+        [23, 27, 39, 46, 46, 73, 59, 20, 27, 27, 32, 48, 23, 27, 23, 23, 46, 46, 46, 46, 46, 46, 46, 46, 46, 46, 27, 27, 48, 48, 48, 50, 80, 59, 59, 59, 59, 55, 50, 64, 59, 23, 46, 59, 50, 68, 59, 64, 55, 64, 59, 55, 50, 59, 55, 77, 55, 55, 50, 27, 23, 27, 48, 46, 27, 46, 50, 46, 50, 46, 27, 50, 50, 23, 23, 46, 23, 73, 50, 50, 50, 50, 32, 46, 27, 50, 46, 64, 46, 46, 41, 32, 23, 32, 48, 59, 64, 59, 46, 50, 50, 50, 46, 46, 46, 50, 46, 82, 23, 23],
+    ];
+    /** Die Kartenschrift läuft schmal und wird dafür etwas größer gesetzt. */
+    private const SCALE = 1.1;
+    private const FONTS = [
+        '' => "'WP Card','Arial Narrow',Arial,'Liberation Sans Narrow',sans-serif", 'mono' => "'WP OCR','Courier New','Liberation Mono',monospace",
+        'title' => "'WP Title',Georgia,'Times New Roman',serif", 'serif' => "Georgia,'Times New Roman','Liberation Serif',serif",
+    ];
+
     private string $svg = '';
-    private string $defs = '';
-    private string $html = '';
+    /** Verläufe, Pfade und Filter nach Kennung; jede Ebene nimmt nur die benutzten mit. */
+    private array $defs = [];
+    private string $out = '';
     public string $uid;
     public float $y = 0;
+    /** Oberfläche: pvc (Kunststoffkarte), paper (Passseite, Einband) oder leather (Lederetui). */
+    public string $surface = 'pvc';
 
     public function __construct(public float $w = 85.6, public float $h = 54.0, private string $seed = 'x')
     {
@@ -29,16 +45,44 @@ final class IdCard
         return $this;
     }
 
+    /** Definition mit id-Attribut (Verlauf, Pfad, Filter, Zuschnitt). */
     public function def(string $svg): self
     {
-        $this->defs .= $svg;
+        preg_match('/ id="([^"]+)"/', $svg, $m);
+        $this->defs[$m[1]] = $svg;
         return $this;
     }
 
     public function html(string $html): self
     {
-        $this->html .= $html;
+        $this->flush();
+        $this->out .= $html;
         return $this;
+    }
+
+    /** Bisher Gezeichnetes als eigene Ebene ablegen, damit Folgendes darüber liegt. */
+    private function flush(): void
+    {
+        if ($this->svg === '') {
+            return;
+        }
+        $defs = implode('', array_filter($this->defs, fn($k) => str_contains($this->svg, '#' . $k), ARRAY_FILTER_USE_KEY));
+        $this->out .= '<svg class="idc-art" viewBox="0 0 ' . $this->w . ' ' . $this->h . '" width="' . $this->w . 'mm" height="' . $this->h . 'mm" xmlns="http://www.w3.org/2000/svg">' . ($defs !== '' ? "<defs>$defs</defs>" : '') . $this->svg . '</svg>';
+        $this->svg = '';
+    }
+
+    /** Bildfläche aus public/assets/img/card; ohne Maße über die ganze Karte. */
+    public function image(string $name, ?float $x = null, float $y = 0, float $w = 0, float $h = 0, string $style = '', string $cls = ''): self
+    {
+        $box = $x === null ? $this->box(0, 0, $this->w, $this->h) : $this->box($x, $y, $w, $h);
+        return $this->html('<img class="idc-img ' . $cls . '" src="assets/img/card/' . $name . '.webp?v=' . e(SAMS_VERSION) . '" alt="" style="' . $box . ($style !== '' ? ';' . $style : '') . '">');
+    }
+
+    /** Freie Sicherheitslinien (dark|light) über die Karte; hochkant wird ein passender Ausschnitt genommen. */
+    public function lines(string $tone, float $opacity, bool $mirror = false): self
+    {
+        $m = $mirror ? ';transform:scaleX(-1)' : '';
+        return $this->h > $this->w ? $this->image("lines_$tone", $this->w - $this->h * 1.585, 0, $this->h * 1.585, $this->h, "opacity:$opacity$m") : $this->image("lines_$tone", null, 0, 0, 0, "opacity:$opacity$m");
     }
 
     public function rect(float $x, float $y, float $w, float $h, string $fill, float $r = 0, string $more = ''): self
@@ -53,29 +97,30 @@ final class IdCard
         foreach ($stops as [$o, $c, $a]) {
             $s .= "<stop offset=\"$o\" stop-color=\"$c\" stop-opacity=\"$a\"/>";
         }
-        $this->defs .= "<linearGradient id=\"{$this->uid}$id\" x1=\"0\" y1=\"0\" x2=\"$x2\" y2=\"$y2\">$s</linearGradient>";
+        $this->def("<linearGradient id=\"{$this->uid}$id\" x1=\"0\" y1=\"0\" x2=\"$x2\" y2=\"$y2\">$s</linearGradient>");
         return "url(#{$this->uid}$id)";
     }
 
-    /** Ungefähre Textbreite (Arial) in Vielfachen der Schriftgröße. */
+    /** Textbreite der Kartenschrift in Vielfachen der Schriftgröße. */
     public static function measure(string $t, bool $bold = false): float
     {
-        $w = 0.0;
+        static $map = null;
+        $map ??= array_flip(mb_str_split(self::CHARS));
+        $w = 0;
         foreach (mb_str_split($t) as $c) {
-            $w += match (true) {
-                str_contains("iljI.,:;'|!", $c) => .25, str_contains('ft()[]/- r', $c) => .33, str_contains('mM', $c) => .84, str_contains('wW', $c) => .86,
-                $c >= '0' && $c <= '9' => .556, mb_strtoupper($c) === $c => .69, default => .54,
-            };
+            $w += isset($map[$c]) ? self::W[(int) $bold][$map[$c]] : (mb_strtoupper($c) === $c ? 62 : 50);
         }
-        return $w * ($bold ? 1.06 : 1);
+        return $w / 100;
     }
 
     private static function width(string $t, float $size, array $o): float
     {
-        return (($o['f'] ?? '') === 'mono' ? mb_strlen($t) * .602 : self::measure($t, !empty($o['b'])) * (($o['f'] ?? '') === 'serif' ? .97 : 1)) * $size;
+        return $size * match ($o['f'] ?? '') {
+            'mono' => mb_strlen($t) * .602, 'title' => mb_strlen($t) * .70, 'serif' => self::measure($t, true) * 1.22, default => self::measure($t, !empty($o['b'])) * self::SCALE,
+        };
     }
 
-    /** Text. Optionen: b fett, c Farbe, a Ausrichtung, w Höchstbreite (wird verkleinert), f Schrift, ls Laufweite, o Deckkraft, x weitere Attribute. */
+    /** Text. Optionen: b fett, c Farbe, a Ausrichtung, w Höchstbreite (wird verkleinert), f Schrift, ls Laufweite, o Deckkraft, r erhaben (Lasergravur), x weitere Attribute. */
     public function text(float $x, float $y, string $t, float $size, array $o = []): self
     {
         if (trim($t) === '') {
@@ -92,10 +137,18 @@ final class IdCard
                 }
             }
         }
-        $font = ['mono' => "'Courier New',Courier,'Liberation Mono',monospace", 'serif' => "Georgia,'Times New Roman','Liberation Serif',serif"][$o['f'] ?? ''] ?? "Arial,Helvetica,'Liberation Sans',sans-serif";
-        return $this->raw('<text x="' . round($x, 2) . '" y="' . round($y, 2) . '" font-family="' . $font . '" font-size="' . round($size, 2) . '"' . (!empty($o['b']) ? ' font-weight="700"' : '')
-            . ' fill="' . ($o['c'] ?? '#141a22') . '"' . (isset($o['a']) ? ' text-anchor="' . $o['a'] . '"' : '') . (isset($o['ls']) ? ' letter-spacing="' . $o['ls'] . '"' : '')
-            . (isset($o['o']) ? ' opacity="' . $o['o'] . '"' : '') . ' ' . ($o['x'] ?? '') . '>' . e($t) . '</text>');
+        return $this->glyphs($x, $y, $t, $size, $o);
+    }
+
+    private function glyphs(float $x, float $y, string $t, float $size, array $o): self
+    {
+        $mono = ($o['f'] ?? '') === 'mono';
+        $size *= ($o['f'] ?? '') === '' ? self::SCALE : 1;
+        $one = fn(float $d, string $col, float $op) => '<text x="' . round($x + $d, 3) . '" y="' . round($y + $d, 3) . '" font-family="' . self::FONTS[$o['f'] ?? ''] . '" font-size="' . round($size, 2) . '"'
+            . (!empty($o['b']) ? ($mono ? ' stroke="' . $col . '" stroke-width="' . round($size * .028, 3) . '"' : ' font-weight="700"') : '') . ' fill="' . $col . '"' . (isset($o['a']) ? ' text-anchor="' . $o['a'] . '"' : '')
+            . (isset($o['ls']) ? ' letter-spacing="' . $o['ls'] . '"' : '') . ($op < 1 ? ' opacity="' . round($op, 2) . '"' : '') . ' ' . ($o['x'] ?? '') . '>' . e($t) . '</text>';
+        $op = (float) ($o['o'] ?? 1);
+        return $this->raw((empty($o['r']) ? '' : $one(-.07, '#fff', .85 * $op) . $one(.075, '#000', .28 * $op)) . $one(0, $o['c'] ?? '#141a22', $op));
     }
 
     /** Text mit Umbruch; $this->y ist danach die Position unter dem Text. */
@@ -131,88 +184,18 @@ final class IdCard
         $s = $o['s'] ?? 2.2;
         $lab = $o['l'] ?? 1.2;
         $this->text($x, $y, trim($no . ' ' . $label), $lab, ['c' => $o['lc'] ?? '#3c5877', 'w' => $o['w'] ?? 40]);
-        return $this->text($x, $y + $s * .98, $value, $s, ['b' => $o['b'] ?? true, 'c' => $o['c'] ?? '#141a22', 'w' => $o['w'] ?? 40, 'f' => $o['f'] ?? '']);
+        return $this->text($x, $y + $s * .98, $value, $s, ['b' => $o['b'] ?? true, 'c' => $o['c'] ?? '#141a22', 'w' => $o['w'] ?? 40, 'f' => $o['f'] ?? '', 'r' => $o['r'] ?? false]);
     }
 
     // ------------------------------------------------------ Sicherheitsuntergrund
-
-    /** Wellen-Guilloche: eng geführte, sich überlagernde Linienbündel. */
-    public function waves(string $c1, string $c2, float $opacity = .5, float $y0 = 0, ?float $y1 = null): self
-    {
-        $y1 ??= $this->h;
-        $r = hexdec(substr(md5($this->seed . $c1), 0, 4)) / 65535 * 6.28;
-        foreach ([[$c1, 1.0, .13], [$c2, 1.7, .21]] as $n => [$col, $f, $k]) {
-            $d = '';
-            for ($i = 0; $i < 17; $i++) {
-                $p = '';
-                for ($x = -1; $x <= $this->w + 1.5; $x += 1.5) {
-                    $m = ($y0 + $y1) / 2 + ($n ? 3 : -3);
-                    $amp = ($y1 - $y0) * (.19 + .15 * sin($x * .055 * $f + $r + $n));
-                    $y = $m + $amp * sin($x * $k + $r) + ($i - 8) * (.75 + .5 * cos($x * .09 * $f + $n + $r));
-                    $p .= ($p === '' ? 'M' : 'L') . round($x, 1) . ' ' . round($y, 2);
-                }
-                $d .= $p;
-            }
-            $this->svg .= "<path d=\"$d\" fill=\"none\" stroke=\"$col\" stroke-width=\".07\" opacity=\"$opacity\"/>";
-        }
-        return $this;
-    }
-
-    /** Rosette aus gedrehten Ellipsen (klassisches Guillochenmuster). */
-    public function rosette(float $cx, float $cy, float $r, string $col, float $opacity = .5, int $n = 30): self
-    {
-        $s = '';
-        for ($i = 0; $i < $n; $i++) {
-            $a = round(180 / $n * $i, 2);
-            $s .= "<ellipse rx=\"$r\" ry=\"" . round($r * .38, 2) . "\" transform=\"rotate($a)\"/>";
-            $s .= $i % 2 ? '<ellipse rx="' . round($r * .62, 2) . '" ry="' . round($r * .2, 2) . "\" transform=\"rotate($a)\"/>" : '';
-        }
-        return $this->raw("<g transform=\"translate($cx $cy)\" fill=\"none\" stroke=\"$col\" stroke-width=\".06\" opacity=\"$opacity\">$s<circle r=\"" . round($r * 1.03, 2) . '"/><circle r="' . round($r * .4, 2) . '"/></g>');
-    }
 
     /** Zeile Mikroschrift. */
     public function micro(float $x, float $y, float $w, string $t, string $col, float $size = .55): self
     {
         $n = (int) ceil($w / max(.1, self::measure($t . ' ') * $size));
         $id = $this->uid . 'm' . substr(md5("$x$y"), 0, 4);
-        $this->defs .= "<clipPath id=\"$id\"><rect x=\"$x\" y=\"" . ($y - 1) . "\" width=\"$w\" height=\"2\"/></clipPath>";
+        $this->def("<clipPath id=\"$id\"><rect x=\"$x\" y=\"" . ($y - 1) . "\" width=\"$w\" height=\"2\"/></clipPath>");
         return $this->raw("<g clip-path=\"url(#$id)\">")->text($x, $y, str_repeat($t . ' ', min(60, $n)), $size, ['c' => $col])->raw('</g>');
-    }
-
-    /** Landschaft von San Andreas: Sonne, Bergketten, Skyline und Palmen als zarter Unterdruck. */
-    public function scene(string $sky, string $mount, string $city, float $o = .3): self
-    {
-        $w = $this->w;
-        $h = $this->h;
-        $this->raw("<g opacity=\"$o\">");
-        $sun = '';
-        for ($i = 0; $i < 28; $i++) {
-            $sun .= '<path d="M0 0L60 -1.1L60 1.1Z" transform="rotate(' . round(360 / 28 * $i, 1) . ')"/>';
-        }
-        $this->raw('<g transform="translate(' . $w * .68 . ' ' . $h * .56 . ")\" fill=\"$sky\" opacity=\".35\">$sun</g><circle cx=\"" . $w * .68 . '" cy="' . $h * .56 . "\" r=\"8.5\" fill=\"$sky\"/>");
-        foreach ([[.60, .23, .45, 3], [.70, .16, .7, 11]] as [$b, $a, $op, $seed]) {
-            $p = "M0 $h";
-            for ($i = 0; $i <= 14; $i++) {
-                $p .= 'L' . round($w / 14 * $i, 1) . ' ' . round($h * ($b - $a * abs(sin($i * 1.9 + $seed)) * ($i % 2 ? 1 : .45)), 1);
-            }
-            $this->raw("<path d=\"{$p}L$w {$h}Z\" fill=\"$mount\" opacity=\"$op\"/>");
-        }
-        $b = '';
-        for ($i = 0, $x = $w * .30; $x < $w * .98; $i++) {
-            $bw = 1.4 + (($i * 7) % 5) * .45;
-            $bh = 4 + (($i * 13) % 9) * 1.25 + ($i === 9 ? 6 : 0);
-            $b .= 'M' . round($x, 1) . ' ' . round($h * .88, 1) . 'v-' . round($bh, 1) . ($i % 3 ? 'h' : "l" . round($bw / 2, 2) . ' -1l' . round($bw / 2, 2) . ' 1h') . ($i % 3 ? round($bw, 1) : 0) . 'v' . round($bh, 1) . 'Z';
-            $x += $bw + .35;
-        }
-        $this->raw("<path d=\"$b\" fill=\"$city\" opacity=\".8\"/><path d=\"M0 " . $h * .86 . 'Q' . $w * .4 . ' ' . $h * .8 . " $w " . $h * .87 . "V{$h}H0Z\" fill=\"$city\" opacity=\".55\"/>");
-        foreach ([[.36, 1.0], [.93, 1.25], [.87, .8]] as [$px, $s]) {
-            $f = '';
-            foreach ([-165, -140, -105, -75, -40, -15] as $a) {
-                $f .= "<path d=\"M0 0Q3 -1.6 6 1.2Q3 -.4 0 0Z\" transform=\"rotate(" . ($a + 20) . ")\"/>";
-            }
-            $this->raw('<g transform="translate(' . round($w * $px, 1) . ' ' . round($h * .88 - 13 * $s, 1) . ") scale($s)\" fill=\"$city\"><path d=\"M-.25 0Q.9 6 .1 13H1Q1.5 6 .35 0Z\"/>$f</g>");
-        }
-        return $this->raw('</g>');
     }
 
     /** Staatssiegel (Stern über Bergen, umlaufende Schrift). */
@@ -221,7 +204,7 @@ final class IdCard
         $ring = $ring !== '' ? $ring : mb_strtoupper(dt('Staat San Andreas')) . ' ★ ' . mb_strtoupper(dt('Amtlicher Ausweis')) . ' ★ ';
         $id = $this->uid . 's' . substr(md5("$cx$cy$r"), 0, 4);
         $tr = $r * .8;
-        $this->defs .= "<path id=\"$id\" d=\"M" . -$tr . ' 0A' . "$tr $tr 0 1 1 $tr 0A$tr $tr 0 1 1 " . -$tr . ' 0"/>';
+        $this->def("<path id=\"$id\" d=\"M" . -$tr . ' 0A' . "$tr $tr 0 1 1 $tr 0A$tr $tr 0 1 1 " . -$tr . ' 0"/>');
         $star = self::star(0, -$r * .18, $r * .3, $r * .12);
         $beads = '';
         for ($i = 0; $i < 48; $i++) {
@@ -231,7 +214,30 @@ final class IdCard
         return $this->raw("<g transform=\"translate($cx $cy)\" fill=\"$col\" opacity=\"$o\"><g fill=\"none\" stroke=\"$col\"><circle r=\"$r\" stroke-width=\"" . round($r * .03, 3) . '"/><circle r="' . round($r * .7, 2) . '" stroke-width="' . round($r * .025, 3) . "\"/></g>$beads"
             . "<path d=\"$star\"/><path d=\"M" . -$r * .58 . ' ' . $r * .34 . 'L' . -$r * .26 . ' ' . $r * .02 . 'L' . -$r * .06 . ' ' . $r * .22 . 'L' . $r * .2 . ' ' . -$r * .04 . 'L' . $r * .58 . ' ' . $r * .34 . 'A' . $r * .67 . ' ' . $r * .67 . ' 0 0 1 ' . -$r * .58 . ' ' . $r * .34 . "Z\" opacity=\".85\"/>"
             // Ringtext nie mit Verlauf füllen: PDF-Ausgaben zeichnen ★ sonst als Quadrat
-            . "<text font-family=\"Arial,sans-serif\" font-weight=\"700\" fill=\"" . (str_starts_with($col, 'url') ? '#e3bf62' : $col) . '" font-size="' . round($r * .15, 2) . "\"><textPath href=\"#$id\" textLength=\"$len\" lengthAdjust=\"spacing\">" . e($ring) . '</textPath></text></g>');
+            . "<text font-family=\"" . self::FONTS[''] . "\" font-weight=\"700\" fill=\"" . (str_starts_with($col, 'url') ? '#e3bf62' : $col) . '" font-size="' . round($r * .15, 2) . "\"><textPath href=\"#$id\" textLength=\"$len\" lengthAdjust=\"spacing\">" . e($ring) . '</textPath></text></g>');
+    }
+
+    /** Text im Kreis (Schrift nach außen), beginnt links. */
+    public function ring(float $cx, float $cy, float $r, string $t, float $size, string $col): self
+    {
+        $id = $this->uid . 'r' . substr(md5("$cx$cy$r"), 0, 4);
+        $this->def("<path id=\"$id\" d=\"M" . ($cx - $r) . " {$cy}A$r $r 0 1 1 " . ($cx + $r) . " {$cy}A$r $r 0 1 1 " . ($cx - $r) . " $cy\"/>");
+        return $this->along($id, $t, $size, $col, 'textLength="' . round(2 * M_PI * $r * .985, 2) . '" lengthAdjust="spacing"');
+    }
+
+    /** Text mittig auf dem gebogenen Schriftband einer Marke (Bandoberkante $y, halbe Breite $w). */
+    public function arc(float $cx, float $y, float $w, string $t, float $size, string $col): self
+    {
+        $size = min($size, ($w * 2 - 3.4) / max(.1, self::measure($t, true) * self::SCALE));
+        $id = $this->uid . 'a' . substr(md5("$cx$y$w"), 0, 4);
+        $this->def("<path id=\"$id\" d=\"M" . ($cx - $w) . ' ' . round($y + 2.3 + $size * .38, 2) . "q$w -2.6 " . 2 * $w . ' 0"/>');
+        return $this->along($id, $t, $size, $col, 'startOffset="50%" text-anchor="middle"');
+    }
+
+    private function along(string $id, string $t, float $size, string $col, string $attr): self
+    {
+        $one = fn(string $c, float $d, string $o) => '<text transform="translate(' . "$d $d" . ')" font-family="' . self::FONTS[''] . '" font-weight="700" font-size="' . round($size * self::SCALE, 2) . "\" fill=\"$c\" opacity=\"$o\"><textPath href=\"#$id\" $attr>" . e($t) . '</textPath></text>';
+        return $this->raw($one('#000', .11, '.6') . $one('#fff', -.05, '.5') . $one($col, 0, '1'));
     }
 
     public static function star(float $cx, float $cy, float $R, float $r, int $n = 5): string
@@ -245,26 +251,42 @@ final class IdCard
         return $p . 'Z';
     }
 
-    /** Hologramm-Folie: irisierendes Muster aus Sternen und Linien. */
-    public function holo(float $cx, float $cy, float $r, float $o = .55): self
+    /** Hologramm (Staatssiegel): zwei Farbzustände übereinander, im Spiel wechselt der Neigungswinkel zwischen ihnen. */
+    public function holo(float $cx, float $cy, float $r): self
     {
-        $f = $this->gradient('h' . (int) ($cx * 10), [[0, '#ff5fa2', .9], [.18, '#ffb84d', .9], [.36, '#f6f36b', .85], [.52, '#5fe08f', .9], [.7, '#4fb8ff', .9], [.86, '#a778ff', .9], [1, '#ff5fa2', .9]]);
-        $s = '';
-        for ($i = 0; $i < 24; $i++) {
-            $s .= '<path d="M0 0L' . $r . ' ' . round($r * .05, 2) . 'V' . round(-$r * .05, 2) . 'Z" transform="rotate(' . $i * 15 . ')"/>';
-        }
-        for ($i = 0; $i < 12; $i++) {
-            $s .= '<path d="' . self::star(round($r * .72 * cos($i * M_PI / 6), 2), round($r * .72 * sin($i * M_PI / 6), 2), $r * .11, $r * .045) . '"/>';
-        }
-        return $this->raw("<g class=\"idc-holo\" transform=\"translate($cx $cy)\" fill=\"$f\" opacity=\"$o\"><circle r=\"$r\" opacity=\".28\"/><g opacity=\".55\">$s</g><circle r=\"" . $r * .5 . '" fill="none" stroke="#fff" stroke-width=".15"/><path d="' . self::star(0, 0, $r * .42, $r * .17) . '" opacity=".95"/></g>');
+        $b = $this->box($cx - $r, $cy - $r, 2 * $r, 2 * $r);
+        return $this->html('<div class="idc-foil" style="' . $b . '">' . $this->pair('foil') . '</div>');
     }
 
-    /** Glanz der Laminierung und Kartenkante (immer zuletzt). */
+    /** Durchsichtige Schutzfolie mit Siegelraster über der ganzen Karte. */
+    public function sheet(float $opacity = .24): self
+    {
+        $b = $this->h > $this->w ? $this->box($this->w - $this->h * 1.585, 0, $this->h * 1.585, $this->h) : $this->box(0, 0, $this->w, $this->h);
+        return $this->html('<div class="idc-foil sheet" style="' . $b . ';opacity:' . $opacity . '">' . $this->pair('sheet') . '</div>');
+    }
+
+    private function pair(string $n): string
+    {
+        $i = fn(int $k, string $c) => '<img class="' . $c . '" src="assets/img/card/' . $n . $k . '.webp?v=' . e(SAMS_VERSION) . '" alt="">';
+        return $i(1, 'a') . $i(2, 'b');
+    }
+
+    /** Kunststoffoberfläche mit Körnung und Haarkratzern, Glanz und Kartenkante (immer zuletzt). */
     private function finish(): void
     {
-        $g = $this->gradient('gl', [[0, '#ffffff', .16], [.28, '#ffffff', .02], [.5, '#ffffff', .1], [.62, '#ffffff', 0], [1, '#000000', .06]]);
+        $g = $this->gradient('gl', [[0, '#ffffff', .30], [.24, '#ffffff', .05], [.40, '#ffffff', .20], [.47, '#ffffff', .03], [.75, '#ffffff', 0], [1, '#000000', .07]]);
         $r = $this->w > 100 ? 2.2 : 3.18;
-        $this->raw("<rect width=\"{$this->w}\" height=\"{$this->h}\" fill=\"$g\"/><rect x=\".12\" y=\".12\" width=\"" . ($this->w - .24) . '" height="' . ($this->h - .24) . "\" rx=\"$r\" fill=\"none\" stroke=\"#000\" stroke-opacity=\".22\" stroke-width=\".2\"/>");
+        [$w, $h] = [$this->w, $this->h];
+        if ($this->surface === 'pvc') {
+            $n = hexdec(substr(md5($this->seed), 0, 2));
+            $v = $h > $w;
+            $this->image('pvc', $v ? $w - $h * 1.585 : 0, 0, $v ? $h * 1.585 : $w, $h, 'transform:scale(' . ($n & 1 ? 1 : -1) . ',' . ($n & 2 ? 1 : -1) . ')');
+        }
+        if ($this->surface !== 'leather') {
+            $this->raw("<rect width=\"$w\" height=\"$h\" fill=\"$g\"/>");
+        }
+        $edge = fn(float $i, string $c, float $o, float $sw) => '<rect x="' . $i . '" y="' . $i . '" width="' . ($w - 2 * $i) . '" height="' . ($h - 2 * $i) . "\" rx=\"" . ($r - $i) . "\" fill=\"none\" stroke=\"$c\" stroke-opacity=\"$o\" stroke-width=\"$sw\"/>";
+        $this->raw($edge(.09, '#000', .30, .18) . ($this->surface === 'leather' ? $edge(.30, '#c9a880', .16, .22) : $edge(.30, '#fff', .55, .22)));
     }
 
     // --------------------------------------------------------- Maschinenlesbares
@@ -329,7 +351,7 @@ final class IdCard
     public function mrz(float $x, float $y, float $w, array $lines, float $size): self
     {
         foreach ($lines as $i => $l) {
-            $this->raw('<text x="' . $x . '" y="' . round($y + $i * $size * 1.22, 2) . '" font-family="\'OCR-B\',\'Courier New\',\'Liberation Mono\',monospace" font-weight="700" font-size="' . $size . '" textLength="' . $w . '" lengthAdjust="spacingAndGlyphs" fill="#151515" xml:space="preserve">' . e($l) . '</text>');
+            $this->raw('<text x="' . $x . '" y="' . round($y + $i * $size * 1.22, 2) . '" font-family="' . self::FONTS['mono'] . '" font-size="' . $size . '" textLength="' . $w . '" lengthAdjust="spacing" fill="#16161a" stroke="#16161a" stroke-width=".05" xml:space="preserve">' . e($l) . '</text>');
         }
         return $this;
     }
@@ -337,8 +359,7 @@ final class IdCard
     /** Kontaktchip. */
     public function chip(float $x, float $y, float $s = 1): self
     {
-        $g = $this->gradient('ch', [[0, '#f7e7a6', 1], [.4, '#c99a36', 1], [.6, '#f3dc8a', 1], [1, '#a97a22', 1]]);
-        return $this->raw("<g transform=\"translate($x $y) scale($s)\"><rect width=\"12.4\" height=\"10.2\" rx=\"1.6\" fill=\"$g\" stroke=\"#7d5b16\" stroke-width=\".15\"/><g fill=\"none\" stroke=\"#6d4e10\" stroke-width=\".22\"><path d=\"M0 3.3H4.1M0 6.9H4.1M8.3 3.3H12.4M8.3 6.9H12.4M4.1 0V10.2M8.3 0V10.2\"/><rect x=\"4.1\" y=\"2.6\" width=\"4.2\" height=\"5\" rx=\".8\" fill=\"$g\"/></g></g>");
+        return $this->rect($x - .12, $y - .12, 12.64 * $s, 10.44 * $s, '#000', 1.6 * $s, 'opacity=".28"')->image('chip', $x, $y, 12.4 * $s, 10.2 * $s);
     }
 
     // --------------------------------------------------------- Ebenen aus HTML
@@ -353,7 +374,7 @@ final class IdCard
     {
         $in = $src !== '' ? '<img src="' . e($src) . '" alt="" referrerpolicy="no-referrer">'
             : '<svg viewBox="0 0 60 78"><rect width="60" height="78" fill="#c3cfda"/><circle cx="30" cy="30" r="13" fill="#8fa1b2"/><path d="M6 78C6 58 16 49 30 49S54 58 54 78Z" fill="#8fa1b2"/>' . ($cls === 'ghost' ? '' : '<text x="30" y="72" text-anchor="middle" font-family="Arial" font-weight="700" font-size="13" fill="#fff">' . e($initials) . '</text>') . '</svg>';
-        return $this->html('<div class="idc-photo ' . $cls . '" style="' . $this->box($x, $y, $w, $h) . '">' . $in . '</div>');
+        return $this->html('<div class="idc-photo ' . $cls . '" style="' . $this->box($x, $y, $w, $h) . '">' . $in . ($cls === 'ghost' ? '' : '<img class="ov" src="assets/img/card/lines_light.webp?v=' . e(SAMS_VERSION) . '" alt="">') . '</div>');
     }
 
     public function qr(array $doc, float $x, float $y, float $s): self
@@ -388,9 +409,8 @@ final class IdCard
     public function render(string $side, string $cls, string $mark): string
     {
         $this->finish();
+        $this->flush();
         $shape = $this->h > $this->w ? ' vert' : ($this->w > 100 ? ' pass' : '');
-        return '<section class="paper idcard ' . $side . $shape . (doc_us() ? ' us' : '') . ' idc ' . $cls . '">' . $mark
-            . '<svg class="idc-art" viewBox="0 0 ' . $this->w . ' ' . $this->h . '" width="' . $this->w . 'mm" height="' . $this->h . 'mm" xmlns="http://www.w3.org/2000/svg"><defs>' . $this->defs . '</defs>' . $this->svg . '</svg>'
-            . $this->html . '</section>';
+        return '<section class="paper idcard ' . $side . $shape . (doc_us() ? ' us' : '') . ' idc ' . $this->surface . ' ' . $cls . '">' . $mark . $this->out . '</section>';
     }
 }

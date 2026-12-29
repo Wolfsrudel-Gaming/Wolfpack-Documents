@@ -90,6 +90,33 @@
         }));
     }
 
+    // Kartenschriften: Beim Bildexport wird jedes SVG einzeln gezeichnet und sieht die Schriften der Seite nicht, daher eingebettet mitgeben
+    var cardFonts = null;
+    function loadCardFonts() {
+        var rules = [];
+        Array.from(document.styleSheets).forEach(function (sheet) {
+            try { Array.from(sheet.cssRules).forEach(function (r) { if (r.type === 5 && /WP /.test(r.style.getPropertyValue('font-family'))) { rules.push([r, sheet.href]); } }); } catch (e) { /* fremdes Stylesheet */ }
+        });
+        return Promise.all(rules.map(function (x) {
+            var src = x[0].style.getPropertyValue('src'), m = src.match(/url\(["']?([^"')]+)/);
+            return m && fetch(new URL(m[1], x[1] || location.href)).then(function (r) { return r.blob(); }).then(function (b) {
+                return new Promise(function (ok) { var f = new FileReader(); f.onload = function () { ok({ family: x[0].style.getPropertyValue('font-family').replace(/["']/g, ''), css: x[0].cssText.replace(m[1], f.result) }); }; f.readAsDataURL(b); });
+            }).catch(function () { return null; });
+        })).then(function (l) { return l.filter(Boolean); });
+    }
+    function prepareExport(doc) {
+        var arts = Array.from(doc.querySelectorAll('.paper .idc-art'));
+        if (!arts.length) { return bakeImages(doc); }
+        cardFonts = cardFonts || loadCardFonts();
+        return Promise.all([bakeImages(doc), cardFonts.then(function (fonts) {
+            arts.forEach(function (svg) {
+                var html = svg.innerHTML, st = doc.createElementNS('http://www.w3.org/2000/svg', 'style');
+                st.textContent = fonts.filter(function (f) { return html.indexOf(f.family) >= 0; }).map(function (f) { return f.css; }).join('\n');
+                if (st.textContent) { svg.insertBefore(st, svg.firstChild); }
+            });
+        })]);
+    }
+
     // Dokument als PNG speichern (z.B. zum Teilen im Discord / In-Game-Handy)
     document.querySelectorAll('[data-export-png]').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -100,8 +127,8 @@
             btn.textContent = 'Wird erstellt …';
             var jobs = Array.prototype.map.call(papers, function (paper) {
                 return html2canvas(paper, {
-                    scale: 2, backgroundColor: null, useCORS: true, logging: false,
-                    onclone: bakeImages
+                    scale: paper.classList.contains('idcard') ? 4 : 2, backgroundColor: null, useCORS: true, logging: false,
+                    onclone: prepareExport
                 });
             });
             Promise.all(jobs).then(function (canvases) {

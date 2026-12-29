@@ -4,6 +4,13 @@
     src: url("../fonts/signature.woff2") format("woff2");
     font-display: block;
 }
+/* Kartenschriften: Archivo Narrow und Cinzel (SIL OFL 1.1, fonts/OFL-*.txt), WP OCR (eigene Zeichnung, bin/cards/ocrfont.py) */
+@font-face { font-family: "WP Card"; font-weight: 400; src: url("../fonts/card-ext-400.woff2") format("woff2"); unicode-range: U+0100-02FF, U+1E00-1EFF, U+20A0-20CF; font-display: block; }
+@font-face { font-family: "WP Card"; font-weight: 700; src: url("../fonts/card-ext-700.woff2") format("woff2"); unicode-range: U+0100-02FF, U+1E00-1EFF, U+20A0-20CF; font-display: block; }
+@font-face { font-family: "WP Card"; font-weight: 400; src: url("../fonts/card-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027; font-display: block; }
+@font-face { font-family: "WP Card"; font-weight: 700; src: url("../fonts/card-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027; font-display: block; }
+@font-face { font-family: "WP OCR"; src: url("../fonts/wpocr.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "WP Title"; src: url("../fonts/card-title.woff2") format("woff2"); font-display: block; }
 
 .doc-stage { display: flex; flex-direction: column; align-items: center; gap: 10mm; padding: 8mm 0 12mm; overflow-x: auto; }
 .doc-wrap { display: flex; flex-direction: column; align-items: center; gap: 10mm; }
@@ -416,9 +423,11 @@
 .forged.q-low .sig-stamp { filter: blur(1.1px) grayscale(.3); transform: translate(4mm, -2mm) rotate(-6deg); opacity: .6; }
 .forged.q-low .doc-logo, .forged.q-low .lh-name, .forged.q-low .seal, .forged.q-low .psec { filter: hue-rotate(28deg) saturate(.6) contrast(.9); }
 /* Ausweiskarten: mäßige Fälschung mit falschem Farbton und verrutschtem Siegel, schlechte ohne Hologramm und unscharf */
-.forged.q-hi .idc-holo { opacity: .22; } .forged.q-mid .idc-holo { opacity: .1; } .forged.q-low .idc-holo { display: none; }
-.forged.q-mid .idc-art { filter: hue-rotate(16deg) saturate(.72); } .forged.q-mid .idc-seal { transform: translate(1.4mm, -.8mm) rotate(9deg); filter: blur(.4px); }
-.forged.q-low .idc-art { filter: hue-rotate(30deg) saturate(.5) contrast(.86) blur(.35px); } .forged.q-low .idc-seal { transform: translate(2.2mm, 1mm) rotate(-14deg); filter: blur(.9px) grayscale(.4); } .forged.q-low .idc-hand { font-size: 2.3mm !important; } .forged.q-low .idc-photo { transform: translate(.6mm, .4mm) rotate(-1.2deg); }
+.forged.q-hi .idc-foil { filter: saturate(.55); } .forged.q-mid .idc-foil { filter: saturate(.12); opacity: .4 !important; } .forged.q-low .idc-foil { display: none; }
+/* Echte Folie wechselt beim Kippen die Farbe (--foil aus doc.php), mäßige Fälschungen bleiben stumpf */
+.forged.q-mid .idc-foil .a { opacity: 1; } .forged.q-mid .idc-foil .b { display: none; }
+.forged.q-mid .idc-art, .forged.q-mid .idc-img { filter: hue-rotate(16deg) saturate(.72); } .forged.q-mid .idc-seal { transform: translate(1.4mm, -.8mm) rotate(9deg); filter: blur(.4px); }
+.forged.q-low .idc-art, .forged.q-low .idc-img { filter: hue-rotate(30deg) saturate(.5) contrast(.86) blur(.35px); } .forged.q-low .idc-seal { transform: translate(2.2mm, 1mm) rotate(-14deg); filter: blur(.9px) grayscale(.4); } .forged.q-low .idc-hand { font-size: 2.3mm !important; } .forged.q-low .idc-photo { transform: translate(.6mm, .4mm) rotate(-1.2deg); }
 .forged.q-low .qr, .forged.q-low .df-barcode { filter: blur(1.2px); }
 
 /* ---------------------------------------------------- US-Vorlagenset: Prescription */
@@ -897,15 +906,18 @@
 .us-sigs:has(.us-sig:nth-child(4)) { flex-wrap: nowrap; }
 .us-sigs:has(.us-sig:nth-child(4)) .us-sig { flex: 1 1 36mm; min-width: 0; }
 
-/* ============================================== Ausweiskarten (app/idcard.php): SVG-Karte mit Foto-/Unterschrift-Ebene */
-.paper.idcard.idc { background: #fff; display: block; line-height: 1; }
+/* ============================================== Ausweiskarten (app/idcard.php): Ebenen aus Bildflächen, SVG und HTML */
+.paper.idcard.idc { background: #fff; display: block; line-height: 1; overflow: hidden; }
+.idc .idc-img { position: absolute; display: block; max-width: none; }
+.idc .idc-foil { position: absolute; } .idc-foil img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .idc-foil .a { opacity: calc(1 - var(--foil, 0)); } .idc-foil .b { opacity: var(--foil, 0); }
 .paper.idcard.idc.vert { width: 54mm; height: 85.6mm; } .paper.idcard.idc.pass { width: 125mm; height: 88mm; border-radius: 2.2mm; }
 .idc .idc-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .idc > div, .idc > span { position: absolute; }
 .idc-photo { overflow: hidden; } .idc-photo img, .idc-photo svg { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; display: block; }
-.idc-photo.ghost { opacity: .34; border-radius: 45%; } .idc-photo.ghost img, .idc-photo.gray img { filter: grayscale(1) contrast(1.05); }
+.idc-photo img.ov { position: absolute; inset: 0; object-position: 0 50%; opacity: .2; filter: none !important; }
+.idc-photo.ghost { opacity: .42; border-radius: 45%; } .idc-photo.ghost img, .idc-photo.gray img { filter: grayscale(1) contrast(1.05); } .idc-photo.ghost.gold { opacity: .62; border-radius: 50% 50% 46% 46%; }
 .idc-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.idc-seal { position: absolute; opacity: .85; }
+.idc-seal { position: absolute; opacity: .82; } .idc-seal .seal-svg { transform: none !important; } .idc-seal g[filter] { filter: none; }
 .idc-qr .qr, .idc-qr svg { width: 100% !important; height: 100% !important; display: block; margin: 0; }
 .idc-bc svg { width: 100%; height: 100%; display: block; }
 .idc-hand { font-family: "SAMS Signature", "Segoe Script", cursive; color: #15204a; white-space: nowrap; line-height: 1; transform: rotate(-2deg); transform-origin: 0 100%; }

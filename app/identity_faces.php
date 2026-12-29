@@ -4,7 +4,7 @@ defined('SAMS_ROOT') || exit;
 
 /**
  * Kartenseiten der Ausweise (Typen in app/identity.php, Zeichenwerkzeuge in app/idcard.php). Maße in Millimetern.
- * US-Gestaltung: Aufbau US-amerikanischer Karten (nummerierte Felder, Landschaft, rotes Ablaufdatum, 2D-Barcode hinten);
+ * US-Gestaltung: Aufbau US-amerikanischer Karten (nummerierte Felder mit Kürzeln, goldener Stern, unter 21 hochkant, 2D-Barcode hinten);
  * deutsche Gestaltung: europäischer Aufbau (Guillochen, nummerierte EU-Felder, maschinenlesbare Zeilen).
  */
 function identity_render(array $doc, array $type, bool $draft): string
@@ -69,133 +69,209 @@ function identity_data(array $doc, array $type): array
     ];
 }
 
-/** Farben je Karte: [Hauptfarbe, dunkel, Verlauf hell, mittel, kräftig, Linie 1, Linie 2]. */
+/** Farben je Karte: [Hauptfarbe, dunkel]. */
 function identity_palette(array $c): array
 {
     if ($c['key'] === 'gov_lizenz') {
-        [, $a, $b] = LICENSE_CARDS[$c['s']('art')] ?? ['anchor', '#1f6f9c', '#0c3c5c'];
-        return [$a, $b, '#fbfaf3', '#e9f0ee', '#d5e3e2', $a, '#b98b2e'];
+        return array_slice(LICENSE_CARDS[$c['s']('art')] ?? ['anchor', '#1f6f9c', '#0c3c5c'], 1, 2);
     }
     return [
-        'gov_ausweis'       => ['#1b6a5a', '#0c3d38', '#f6faf4', '#dcefe6', '#bfe0dc', '#2b8a78', '#c07a3a'],
-        'gov_fuehrerschein' => $c['us'] ? ['#1d4f91', '#0d2b57', '#fdf6e3', '#dfeaf6', '#b9d4ee', '#2f6db5', '#d08a2c'] : ['#a03a5e', '#5c1a34', '#fdf1f3', '#f6dbe4', '#eccbdc', '#c0587c', '#5a7ab8'],
-        'gov_aufenthalt'    => ['#2f7a3d', '#174521', '#f7f9ea', '#dcebcf', '#c5dcb8', '#4a9a55', '#c9a13a'],
-        'gov_behinderung'   => ['#1f5fa8', '#0e3565', '#f3f8fd', '#dbe8f6', '#c0d6ee', '#3b7cc4', '#5aa39a'],
-        'pd_waffenkarte'    => ['#7a5c14', '#3e2e06', '#fbf7e8', '#efe4c4', '#dfcd98', '#a5802a', '#7c3b2a'],
-        'doj_anwaltsausweis' => ['#6b1e2e', '#3a0d17', '#fbf8f2', '#efe6da', '#e0d0bf', '#96414f', '#b08a3e'],
-    ][$c['key']] ?? ['#1d3f6e', '#0c2342', '#f6f8fb', '#e0e8f2', '#c9d7e8', '#3f6aa3', '#b08a3e'];
+        'gov_ausweis' => ['#1b6a5a', '#0c3d38'], 'gov_fuehrerschein' => $c['us'] ? ['#1d4f91', '#0d2b57'] : ['#a03a5e', '#5c1a34'], 'gov_aufenthalt' => ['#2f7a3d', '#174521'],
+        'gov_behinderung' => ['#1f5fa8', '#0e3565'], 'pd_waffenkarte' => ['#7a5c14', '#3e2e06'], 'doj_anwaltsausweis' => ['#6b1e2e', '#3a0d17'],
+    ][$c['key']] ?? ['#1d3f6e', '#0c2342'];
 }
 
-/** Kartengrund mit allen Sicherheitsmustern. */
-function identity_ground(array $c, array $pal, float $w = 85.6, float $h = 54.0, bool $scene = false, float $o = .42): IdCard
+/** Karte mit Linienstich-Landschaft (assets/img/card/bg_*). Rückseite: gespiegelt und aufgehellt. */
+function identity_ground(array $c, string $art, float $w = 85.6, float $h = 54.0, bool $back = false): IdCard
 {
-    $k = new IdCard($w, $h, $c['seed']);
-    $k->rect(0, 0, $w, $h, $k->gradient('bg', [[0, $pal[2], 1], [.45, $pal[3], 1], [1, $pal[4], 1]]));
-    if ($scene) {
-        $k->scene('#f0b04a', $pal[0], $pal[1], .26);
-    }
-    $k->waves($pal[5], $pal[6], $o);
-    return $k;
+    $k = new IdCard($w, $h, $c['seed'] . ($back ? 'b' : ''));
+    // Hochkant: rechter Ausschnitt der Landschaft
+    $h > $w ? $k->image('bg_' . $art, $back ? 0 : $w - $h * 1.585, 0, $h * 1.585, $h, $back ? 'transform:scaleX(-1)' : '') : $k->image('bg_' . $art, null, 0, 0, 0, $back ? 'transform:scaleX(-1)' : '');
+    return $back ? $k->rect(0, 0, $w, $h, '#fff', 0, 'opacity=".55"') : $k;
+}
+
+/** Karte mit Farbverlauf und freien Sicherheitslinien. */
+function identity_plain(array $c, string $from, string $to, float $lines = .3, bool $back = false, float $w = 85.6, float $h = 54.0, string $tone = 'dark'): IdCard
+{
+    $k = new IdCard($w, $h, $c['seed'] . ($back ? 'b' : ''));
+    return $k->rect(0, 0, $w, $h, $k->gradient('bg', [[0, $from, 1], [1, $to, 1]]))->lines($tone, $lines, $back);
 }
 
 // ===================================================================== Staatliche Karten
 
-/** US-Aufbau: Personalausweis, Führerschein, Aufenthaltstitel, Lizenzkarte, Schwerbehindertenausweis, Waffenschein-Karte. */
+/**
+ * US-Aufbau nach dem Muster US-amerikanischer State-ID-Karten: Kopf mit Staat, Kartenart, „USA“ und goldenem Stern, Foto links,
+ * nummerierte Felder mit Kürzel in einer Zeile, kleines Zweitbild in Gold. Unter 21 Jahren hochkant mit „Unter 21 bis“.
+ */
 function identity_state_us(array $c): array
 {
     $s = $c['s'];
     $pal = identity_palette($c);
     $red = '#b01722';
-    $k = identity_ground($c, $pal, 85.6, 54, true, .3);
-    $k->rosette(66, 27, 15, $pal[0], .3, 36);
-    // Kopf
-    $k->text(3.2, 7, 'SAN ANDREAS', 5.6, ['f' => 'serif', 'b' => 1, 'c' => '#fff', 'o' => .9, 'x' => 'stroke="#fff" stroke-width=".7"'])
-        ->text(3.2, 7, 'SAN ANDREAS', 5.6, ['f' => 'serif', 'b' => 1, 'c' => $pal[1]]);
-    $title = $c['key'] === 'gov_lizenz' && $s('art') !== '' ? dt($s('art')) : $c['title'];
-    $k->text(82.4, 5.3, mb_strtoupper($title), 3.1, ['a' => 'end', 'b' => 1, 'c' => $red, 'w' => 36])
-        ->text(82.4, 7.6, mb_strtoupper(dt('Staat San Andreas')), 1.25, ['a' => 'end', 'c' => $pal[1], 'ls' => .22]);
-    $k->rect(0, 8.7, 85.6, .55, $k->gradient('hl', [[0, $pal[1], 1], [.6, $pal[0], 1], [1, '#c9952b', 1]], 1, 0))->micro(0, 9.95, 85.6, 'SANANDREASSTATEIDENTIFICATION', $pal[1]);
-    // Lichtbild und Inhaberunterschrift
-    $k->rect(2.7, 10.9, 24.6, 31, '#fff', .5, 'opacity=".75"')->photo(3, 11.2, 24, 30.4, $c['photo'], $c['initials']);
-    $k->holder(3, 45, 27, $c['name']);
-    $k->text(3.2, 51.8, dt('Unterschrift Inhaber/in'), 1.05, ['c' => '#3c5877']);
-    // Datenblock
-    $x = 29.6;
-    $k->text($x, 13.4, '4d', 1.2, ['c' => '#3c5877'])->text($x + 2, 14.2, dt('Nr.'), 1.7, ['c' => $pal[1], 'b' => 1])->text($x + 6, 14.4, $c['no'], 3.5, ['b' => 1, 'c' => $red, 'w' => 26]);
-    $k->field($x, 16.8, '4b', dt('Gültig bis'), $c['until'], ['s' => 2.7, 'c' => $red, 'w' => 20])->field($x + 22, 16.8, '3', dt('Geburtsdatum'), $c['dob'], ['s' => 2.7, 'c' => $red, 'w' => 20]);
-    $k->text($x, 23.2, '1', 1.2, ['c' => '#3c5877'])->text($x + 1.7, 24, mb_strtoupper($c['last']), 2.9, ['b' => 1, 'w' => 36]);
-    $k->text($x, 26.2, '2', 1.2, ['c' => '#3c5877'])->text($x + 1.7, 27, mb_strtoupper($c['first']), 2.9, ['b' => 1, 'w' => 36]);
-    $k->text($x, 29, '8', 1.2, ['c' => '#3c5877'])->para($x + 1.7, 29.5, mb_strtoupper($c['address']), 1.95, 37, [], 2);
-    // Merkmale der Karte
-    $y = 35;
-    $mid = match ($c['key']) {
-        'gov_fuehrerschein' => [['9', 'Klasse', implode(' ', array_column($c['classes'], 2))], ['12', 'Auflagen', $s('auflagen') ?: dt('keine')]],
-        'gov_aufenthalt' => [['', 'Art des Titels', $s('art') !== '' ? dt($s('art')) : ''], ['', 'Staatsangehörigkeit', $s('nationalitaet')]],
-        'gov_behinderung' => [['', 'Grad der Behinderung', $s('grad') !== '' ? $s('grad') . ' %' : ''], ['', 'Bürger-ID', $c['cid']]],
-        'gov_lizenz' => [['', 'Klassen / Umfang', $s('umfang') ?: dt('ohne Einschränkung')], ['', 'Auflagen', $s('auflagen') ?: dt('keine')]],
-        'pd_waffenkarte' => [['', 'Erlaubnis', dt('Verdecktes Führen')], ['', 'Auflagen', $s('auflagen') ?: dt('keine')]],
-        default => [['', 'Staatsangehörigkeit', $s('nationalitaet') ?: 'San Andreas'], ['', 'Geburtsort', $s('geburtsort')]],
+    $key = $c['key'];
+    $title = $key === 'gov_lizenz' && $s('art') !== '' ? dt($s('art')) : $c['title'];
+    // Kürzel wie auf US-Karten, deutsch oder englisch
+    $en = doc_en();
+    $l = fn(string $de, string $us) => $en ? $us : $de;
+    $dob = (string) ($c['p']['dob'] ?? '');
+    $adult = $dob !== '' && strtotime($dob) ? date('Y-m-d', strtotime($dob . ' +21 years')) : '';
+    $young = in_array($key, ['gov_ausweis', 'gov_fuehrerschein'], true) && $adult > date('Y-m-d', strtotime((string) ($c['doc']['issued_at'] ?? '')) ?: time());
+    [$w, $h] = $young ? [54.0, 85.6] : [85.6, 54.0];
+    $k = identity_ground($c, $key, $w, $h);
+    // Zeile „Nummer KÜRZEL Wert“
+    $line = function (float $x, float $y, string $no, string $lab, string $v, float $in, float $width, array $o = []) use ($k, $pal): void {
+        if (trim($v) === '') {
+            return;
+        }
+        $k->text($x, $y, $no, 1.05, ['c' => '#4a5666'])->text($x + 2.1, $y, $lab, 1.45, ['b' => 1, 'c' => $pal[0], 'w' => $in - 2.6])
+            ->text($x + $in, $y, $v, $o['s'] ?? 2.35, ['b' => 1, 'w' => $width - $in] + $o);
     };
-    $k->field($x, $y, $mid[0][0], dt($mid[0][1]), $mid[0][2], ['s' => 2.2, 'w' => 19.5])->field($x + 21, $y, $mid[1][0], dt($mid[1][1]), $mid[1][2], ['s' => 2.2, 'w' => 18]);
-    $y = 39.8;
-    $col = $x;
-    foreach ([['15', 'Geschl.', $c['sex'], 7.5], ['16', 'Größe', $c['height'], 9.5], ['17', 'Gewicht', $c['weight'], 10.5], ['18', 'Augen', mb_strtoupper(mb_substr($c['eyes'], 0, 5)), 11]] as [$no, $lab, $v, $w]) {
-        $k->field($col, $y, $no, dt($lab), $v, ['s' => 2, 'w' => $w - 1]);
-        $col += $v === '' ? 0 : $w;
-    }
-    $k->field($x, 44.6, '4a', dt('Ausgestellt'), $c['issued'], ['s' => 2, 'w' => 18])->field($x + 15, 44.6, '19', dt('Haare'), mb_strtoupper(mb_substr($c['hair'], 0, 7)), ['s' => 2, 'w' => 11])
-        ->field($x + 15 + ($c['hair'] !== '' ? 12 : 0), 44.6, '5', dt('Kartennr.'), $c['number'], ['s' => 1.6, 'w' => 16, 'b' => false]);
-    if (!empty($c['d']['organspender'])) {
-        $k->raw('<g transform="translate(78.6 13.6)"><circle r="2.5" fill="#d3202c"/><path d="M0 1.5C-2.6 -.2 -1.3 -1.7 0 -.6C1.3 -1.7 2.6 -.2 0 1.5Z" fill="#fff"/></g>')->text(78.6, 17.6, mb_strtoupper(dt('Spender')), 1.1, ['a' => 'middle', 'b' => 1, 'c' => '#d3202c']);
-    }
-    if ($c['key'] === 'gov_behinderung') {
-        identity_icon($k, 'wheelchair', 71.5, 20.5, 6.5, $pal[0]);
-    }
-    if ($c['key'] === 'gov_lizenz') {
-        identity_icon($k, LICENSE_CARDS[$s('art')][0] ?? 'anchor', 73.8, 16, 7, $pal[0]);
-    }
-    if ($c['key'] === 'pd_waffenkarte') {
-        identity_icon($k, 'scope', 73.8, 16.5, 6, $pal[0]);
-    }
-    $k->holo(66.5, 40, 6.6, .5)->photo(71.4, 28.8, 11, 14, $c['photo'], $c['initials'], 'ghost');
-    $k->text(82.4, 46.4, str_replace(['/', '.'], '', $c['dob']), 1.9, ['a' => 'end', 'b' => 1, 'c' => $pal[1], 'o' => .55, 'ls' => .15]);
-    $k->micro(0, 53.3, 85.6, mb_strtoupper(IdCard::mrzText($c['last'] . $c['first'])) . $c['no'], $pal[1]);
+    $state = fn(float $x, float $y, float $size) => $k->text($x, $y, 'SAN ANDREAS', $size, ['f' => 'title', 'c' => $k->gradient('tt', [[0, $pal[1], 1], [.55, $pal[0], 1], [1, $pal[1], 1]], 1, 0), 'r' => 1]);
+    // Goldener Kreis mit ausgespartem Stern, wie auf bundesweit anerkannten Karten
+    $star = fn(float $x, float $y, float $r) => $k->raw("<circle cx=\"$x\" cy=\"" . ($y + .08) . "\" r=\"$r\" fill=\"#000\" opacity=\".22\"/><circle cx=\"$x\" cy=\"$y\" r=\"$r\" fill=\"" . $k->gradient('go', [[0, '#e0b93c', 1], [.45, '#c79a17', 1], [.6, '#e6c558', 1], [1, '#a97d0c', 1]]) . '"/><path d="' . IdCard::star($x, $y, $r * .74, $r * .3) . '" fill="#fffdf4"/>');
+    // Zweitbild im goldenen Feld mit Initialen und Geburtsjahr
+    $gold = function (float $x, float $y, float $r) use ($k, $c, $dob): void {
+        $k->text($x, $y - $r * .94, $c['initials'] . ($dob !== '' ? date('y', strtotime($dob)) : ''), $r * .72, ['a' => 'middle', 'b' => 1, 'c' => '#5b6673', 'o' => .5, 'ls' => .1])
+            ->raw("<circle cx=\"$x\" cy=\"$y\" r=\"$r\" fill=\"" . $k->gradient('gg', [[0, '#f6dd8a', .95], [.5, '#e2b63c', .9], [1, '#c9961c', .95]]) . '"/>')
+            ->photo($x - $r * .8, $y - $r * .8, $r * 1.6, $r * 1.8, $c['photo'], $c['initials'], 'ghost gold')
+            ->raw("<circle cx=\"$x\" cy=\"$y\" r=\"$r\" fill=\"none\" stroke=\"#a97d0c\" stroke-opacity=\".6\" stroke-width=\".14\"/>");
+    };
+    $number = $key === 'gov_fuehrerschein' ? $l('FS-NR.', 'DLN') : ($key === 'gov_ausweis' ? $l('AUSW.-NR.', 'IDN') : $l('NR.', 'NO.'));
+    $tcol = $key === 'gov_ausweis' ? $red : $pal[$key === 'gov_lizenz' ? 1 : 0];
+    [$f3, $f4b, $f4a, $f15, $f16, $f17, $f18, $f19, $f5] = [$l('GEB.', 'DOB'), $l('GÜLTIG BIS', 'EXP'), $l('AUSGEST.', 'ISS'), $l('GESCHL.', 'SEX'), $l('GRÖSSE', 'HGT'), $l('GEWICHT', 'WGT'), $l('AUGEN', 'EYES'), $l('HAARE', 'HAIR'), $l('DOK.-NR.', 'DD')];
+    [$eyes, $hair] = [mb_strtoupper(mb_substr($c['eyes'], 0, 7)), mb_strtoupper(mb_substr($c['hair'], 0, 7))];
+    // Merkmale der Karte: [Feldnummer, Kürzel, Wert]
+    $own = match ($key) {
+        'gov_fuehrerschein' => [['9', $l('KLASSE', 'CLASS'), implode(' ', array_column($c['classes'], 2))], ['12', $l('AUFLAGEN', 'REST'), $s('auflagen') ?: dt('keine')]],
+        'gov_aufenthalt' => [['', $l('TITEL', 'TYPE'), $s('art') !== '' ? dt($s('art')) : ''], ['', $l('NATION', 'NAT'), $s('nationalitaet')]],
+        'gov_behinderung' => [['', $l('GRAD', 'DEGREE'), $s('grad') !== '' ? $s('grad') . ' %' : ''], ['', $l('BÜRGER-ID', 'CITIZEN'), $c['cid']]],
+        'gov_lizenz' => [['', $l('UMFANG', 'SCOPE'), $s('umfang') ?: dt('ohne Einschränkung')], ['', $l('AUFLAGEN', 'REST'), $s('auflagen') ?: dt('keine')]],
+        'pd_waffenkarte' => [['', $l('ERLAUBNIS', 'PERMIT'), dt('Verdecktes Führen')], ['', $l('AUFLAGEN', 'REST'), $s('auflagen') ?: dt('keine')]],
+        default => [['3a', $l('GEB.-ORT', 'POB'), $s('geburtsort')], ['', $l('NATION', 'NAT'), $s('nationalitaet') ?: 'San Andreas']],
+    };
+    $heart = fn(float $x, float $y) => empty($c['d']['organspender']) ? $k : $k->raw("<path transform=\"translate($x " . ($y - .85) . ') scale(.78)" d="M0 1.7C-3 -.3 -1.5 -2 0 -.7C1.5 -2 3 -.3 0 1.7Z" fill="#c8202b"/>')->text($x + 1.9, $y, mb_strtoupper(dt('Spender')), 1.75, ['b' => 1, 'c' => '#c8202b']);
 
-    // ------------------------------------------------------------- Rückseite
-    $b = identity_ground($c, [$pal[0], $pal[1], '#ffffff', $pal[2], $pal[3], $pal[5], $pal[6]], 85.6, 54, false, .26);
-    $b->seal(20, 26, 17, $pal[0], .1);
-    $b->barcode(3.2, 2.6, 34, 4.6, $c['no'])->text(3.2, 9.1, $c['no'], 1.5, ['f' => 'mono', 'b' => 1]);
-    $b->text(82.4, 4.6, mb_strtoupper($title), 2, ['a' => 'end', 'b' => 1, 'c' => $pal[1], 'w' => 40])->text(82.4, 7, $c['org'], 1.4, ['a' => 'end', 'w' => 42, 'c' => '#333']);
-    $y = 12.4;
+    if ($young) {
+        $k->rect(0, 0, 54, 12, $k->gradient('tb', [[0, '#ffffff', .8], [1, '#ffffff', 0]], 0, 1));
+        $state(3, 6, 4.3)->text(51.2, 3.6, 'USA', 1.5, ['a' => 'end', 'b' => 1, 'c' => $pal[1], 'ls' => .1])->text(3, 10.2, mb_strtoupper($title), 3.1, ['b' => 1, 'c' => $tcol, 'w' => 41]);
+        $star(48.4, 8.2, 2.5);
+        $k->photo(3, 12.6, 24.4, 31, $c['photo'], $c['initials'])->holo(25, 39.4, 5);
+        $k->holder(3, 45, 27, $c['name'], 5);
+        $x = 29.4;
+        $line($x, 15.6, '3', $f3, $c['dob'], 9.2, 22, ['s' => 2.3, 'r' => 1]);
+        $line($x, 19, '4b', $f4b, $c['until'], 9.2, 22, ['s' => 2.3, 'c' => $red]);
+        $k->rect($x, 20.7, 21.6, 6, '#a3141f', .5)->text($x + 10.8, 23, $l('UNTER 21 BIS', 'UNDER 21 UNTIL'), 1.75, ['a' => 'middle', 'b' => 1, 'c' => '#ffe27a', 'ls' => .06])->text($x + 10.8, 26, fmt_date($adult), 2.5, ['a' => 'middle', 'b' => 1, 'c' => '#fff']);
+        $y = 30;
+        foreach ([['15', $f15, $c['sex']], ['16', $f16, $c['height']], ['17', $f17, $c['weight']], ['18', $f18, $eyes], ['19', $f19, $hair], ...$own] as [$no, $lab, $v]) {
+            if ($v !== '') {
+                $line($x, $y, $no, $lab, $v, 9.2, 22, ['s' => 2.05]);
+                $y += 2.85;
+            }
+        }
+        $k->text(3, 54.6, '4d', 1.05, ['c' => '#4a5666'])->text(5, 54.6, $number, 1.45, ['b' => 1, 'c' => $pal[0]])->text(13.4, 54.6, $c['no'], 4, ['b' => 1, 'w' => 36, 'r' => 1]);
+        $k->text(3, 58.8, '1', 1.05, ['c' => '#4a5666'])->text(5, 58.8, mb_strtoupper($c['last']), 2.8, ['b' => 1, 'w' => 45, 'r' => 1])->text(3, 62, '2', 1.05, ['c' => '#4a5666'])->text(5, 62, mb_strtoupper($c['first']), 2.8, ['b' => 1, 'w' => 45, 'r' => 1])
+            ->text(3, 64.7, '8', 1.05, ['c' => '#4a5666'])->para(5, 64.8, mb_strtoupper($c['address']), 2, 45, ['b' => 1], 2);
+        $gold(10.6, 77.6, 5.7);
+        $line(20, 73.4, '4a', $f4a, $c['issued'], 9.2, 31, ['s' => 2.1]);
+        $line(20, 76.4, '5', $f5, $c['number'], 9.2, 31, ['s' => 1.6]);
+        $heart(21.6, 80);
+        $k->text(50.6, 82.6, 'SA', 4.4, ['a' => 'end', 'b' => 1, 'c' => $pal[1], 'o' => .28, 'r' => 1]);
+        $k->micro(0, 84.8, 54, 'SANANDREAS' . $c['no'], $pal[1])->sheet();
+        return [$k, identity_state_us_back($c, $title, $pal, true)];
+    }
+
+    $k->rect(0, 0, 85.6, 9.4, $k->gradient('tb', [[0, '#ffffff', .8], [1, '#ffffff', 0]], 0, 1));
+    $state(3, 7, 5.1)->text(71.6, 6.9, mb_strtoupper($title), 3.2, ['a' => 'end', 'b' => 1, 'c' => $tcol, 'w' => 28.4]);
+    $star(75.6, 5.3, 2.7);
+    $k->text(82.6, 4.4, 'USA', 1.75, ['a' => 'end', 'b' => 1, 'c' => $pal[1], 'ls' => .1]);
+    $k->micro(29.4, 9.2, 42, 'SANANDREASSTATEIDENTIFICATION', $pal[1]);
+    // Lichtbild, Folie über der Fotoecke, Inhaberunterschrift über dem unteren Bildrand
+    $k->photo(3, 10.6, 24.6, 31.4, $c['photo'], $c['initials'])->holo(24.4, 37.6, 5.2);
+    $k->holder(3, 43.2, 28, $c['name'], 5);
+    $x = 29.4;
+    $k->text($x, 13.6, '4d', 1.05, ['c' => '#4a5666'])->text($x + 2.1, 13.6, $number, 1.45, ['b' => 1, 'c' => $pal[0]])->text($x + 10.2, 13.8, $c['no'], 4.1, ['b' => 1, 'w' => 27, 'r' => 1]);
+    $k->text($x, 17.4, '1', 1.05, ['c' => '#4a5666'])->text($x + 2.1, 17.6, mb_strtoupper($c['last']), 2.7, ['b' => 1, 'w' => 38, 'r' => 1])->text($x, 20.4, '2', 1.05, ['c' => '#4a5666'])->text($x + 2.1, 20.6, mb_strtoupper($c['first']), 2.7, ['b' => 1, 'w' => 38, 'r' => 1])
+        ->text($x, 23.3, '8', 1.05, ['c' => '#4a5666'])->para($x + 2.1, 23.4, mb_strtoupper($c['address']), 2.05, 41, ['b' => 1], 2);
+    // Zwei Spalten: links Daten und Merkmale der Karte, rechts die Personenbeschreibung
+    $line($x, 29.6, '3', $f3, $c['dob'], 10.2, 23, ['s' => 2.5, 'r' => 1]);
+    $line($x, 32.8, '4b', $f4b, $c['until'], 10.2, 23, ['s' => 2.5, 'c' => $red]);
+    $line($x, 36, $own[0][0], $own[0][1], $own[0][2], 10.2, 25, ['s' => 2.2]);
+    $line($x, 39, $own[1][0], $own[1][1], $own[1][2], 10.2, 25, ['s' => 2.2]);
+    $line($x, 43, '4a', $f4a, $c['issued'], 10.2, 23, ['s' => 2.2]);
+    $line($x, 46, '5', $f5, $c['number'], 10.2, 30, ['s' => 1.7]);
+    $y = 29.6;
+    foreach ([['15', $f15, $c['sex']], ['16', $f16, $c['height']], ['17', $f17, $c['weight']], ['18', $f18, $eyes], ['19', $f19, $hair]] as [$no, $lab, $v]) {
+        if ($v !== '') {
+            $line(55.4, $y, $no, $lab, $v, 8.2, 15, ['s' => 2.1]);
+            $y += 2.9;
+        }
+    }
+    $heart(57, 46);
+    $icon = match ($key) {
+        'gov_behinderung' => 'wheelchair', 'gov_lizenz' => LICENSE_CARDS[$s('art')][0] ?? 'anchor', 'pd_waffenkarte' => 'scope', default => '',
+    };
+    if ($icon !== '') {
+        identity_icon($k, $icon, 77.4, 16.4, 7, $pal[0]);
+    }
+    $gold(77.5, 38.6, 5.9);
+    $k->text(82.4, 51.6, 'SA', 5, ['a' => 'end', 'b' => 1, 'c' => $pal[1], 'o' => .28, 'r' => 1]);
+    $k->micro(0, 53.1, 85.6, mb_strtoupper(IdCard::mrzText($c['last'] . $c['first'])) . $c['no'], $pal[1])->sheet();
+    return [$k, identity_state_us_back($c, $title, $pal, false)];
+}
+
+/** Rückseite: großer 2D-Barcode oben, darunter Erläuterungen, Prüfcode, Siegel und Unterschrift der Behörde. */
+function identity_state_us_back(array $c, string $title, array $pal, bool $tall): IdCard
+{
+    $s = $c['s'];
+    $red = '#b01722';
+    $b = identity_ground($c, $c['key'], $tall ? 54.0 : 85.6, $tall ? 85.6 : 54.0, true);
+    $full = $tall ? 48 : 60;
+    $b->rect(2.5, 2.6, $full + 1.4, 13.4, '#fff', .3)->pdf417(3.2, 3.3, $full, 12, $c['no'] . $c['name'] . $c['dob'], 16, $tall ? 7 : 9);
+    $b->text(3.2, 19.6, mb_strtoupper($title), 2.3, ['b' => 1, 'c' => $pal[1], 'w' => $tall ? 47 : 36])->text($tall ? 3.2 : 63.4, $tall ? 21.9 : 19.6, $c['org'], 1.4, ['a' => $tall ? 'start' : 'end', 'w' => $tall ? 47 : 23, 'c' => '#333']);
+    $y = $tall ? 26.5 : 24.4;
+    $col = $tall ? 24 : 31;
     if ($c['key'] === 'gov_fuehrerschein') {
+        $i = 0;
         foreach (DRIVER_CLASSES as $ck => [$lab, , $am]) {
             $has = isset($c['classes'][$ck]);
-            $cx = 3.2 + (array_search($ck, array_keys(DRIVER_CLASSES), true) % 2) * 40;
-            identity_icon($b, $ck, $cx + 3.4, $y - .4, 5.4, $has ? $pal[1] : '#a9b2bb');
-            $b->text($cx + 7.6, $y + .3, dt('Klasse') . ' ' . $am, 1.9, ['b' => 1, 'c' => $has ? $red : '#98a1aa'])->text($cx + 7.6, $y + 2.2, dt($lab), 1.4, ['w' => 30, 'c' => $has ? '#222' : '#98a1aa']);
-            $y += $ck === 'motorrad' ? 5.4 : 0;
+            $cx = 3.2 + ($i % 2) * $col;
+            $cy = $y + intdiv($i++, 2) * 5.2;
+            identity_icon($b, $ck, $cx + 3, $cy - .4, 5, $has ? $pal[1] : '#a9b2bb');
+            $b->text($cx + 6.8, $cy + .1, dt('Klasse') . ' ' . $am, 1.8, ['b' => 1, 'c' => $has ? $red : '#98a1aa'])->text($cx + 6.8, $cy + 1.9, dt($lab), 1.3, ['w' => $col - 7.4, 'c' => $has ? '#222' : '#98a1aa']);
         }
-        $y += 6.2;
-        $b->text(3.2, $y - .8, dt('Auflagen') . ': ' . ($s('auflagen') ?: dt('keine')), 1.5, ['w' => 60]);
+        $y += 10.2;
+        $b->text(3.2, $y, dt('Auflagen') . ': ' . ($s('auflagen') ?: dt('keine')), 1.5, ['w' => $tall ? 47 : 60]);
     } elseif ($c['key'] === 'pd_waffenkarte') {
-        $b->text(3.2, $y, dt('Eingetragene Waffe(n)'), 1.3, ['c' => '#3c5877'])->para(3.2, $y + 2.2, $s('waffen'), 1.75, 76, ['f' => 'mono', 'b' => 1], 4);
+        $b->text(3.2, $y, dt('Eingetragene Waffe(n)'), 1.3, ['c' => '#3c5877'])->para(3.2, $y + 2.2, $s('waffen'), 1.6, 60, ['f' => 'mono', 'b' => 1], 4);
     } elseif ($c['key'] === 'gov_behinderung') {
         $opts = array_values(array_filter(array_map(fn($x) => dt(opt_label($c['type'], 'merkzeichen', $x)), (array) ($c['d']['merkzeichen'] ?? []))));
         $b->text(3.2, $y, dt('Berechtigungen'), 1.3, ['c' => '#3c5877']);
         foreach ($opts as $i => $o) {
-            $b->text(3.2 + ($i % 2) * 40, $y + 2.6 + intdiv($i, 2) * 3, '■ ' . $o, 1.8, ['b' => 1, 'w' => 38, 'c' => $pal[1]]);
+            $b->text(3.2, $y + 2.6 + $i * 2.6, '■ ' . $o, 1.7, ['b' => 1, 'w' => 60, 'c' => $pal[1]]);
         }
     } else {
         $f = $c['key'] === 'gov_aufenthalt' ? [['Geburtsland', $s('geburtsort')], ['Nebenbestimmungen', $s('auflagen') ?: dt('keine')]]
             : ($c['key'] === 'gov_lizenz' ? [['Klassen / Umfang', $s('umfang') ?: dt('ohne Einschränkung')], ['Auflagen', $s('auflagen') ?: dt('keine')]] : [['Geburtsort', $s('geburtsort')], ['Staatsangehörigkeit', $s('nationalitaet') ?: 'San Andreas']]);
-        $b->field(3.2, $y, '', dt($f[0][0]), $f[0][1], ['w' => 38])->field(43.2, $y, '', dt($f[1][0]), $f[1][1], ['w' => 39])->field(3.2, $y + 4.6, '', dt('Bürger-ID'), $c['cid'], ['w' => 38, 'f' => 'mono', 's' => 1.9]);
+        $b->field(3.2, $y, '', dt($f[0][0]), $f[0][1], ['w' => $col - 1.4])->field(3.2 + $col, $y, '', dt($f[1][0]), $f[1][1], ['w' => $col - 1.4])->field(3.2, $y + 5, '', dt('Bürger-ID'), $c['cid'], ['w' => 38, 'f' => 'mono', 's' => 1.9]);
     }
-    $b->rect(2.7, 24.6, 62, 13.4, '#fff', .3)->pdf417(3.7, 25.3, 60, 12, $c['no'] . $c['name'] . $c['dob']);
-    $b->qr($c['doc'], 68, 25.1, 14)->text(75, 41.4, $c['code'], 1.6, ['a' => 'middle', 'f' => 'mono', 'b' => 1])->stamp($c['doc'], 53, 48.1, 4.9);
-    $b->para(3.2, 40.6, dt(identity_note($c['key'])), 1.35, 60, ['c' => '#2a3440'], 3);
-    $b->issuer($c['u'], 3.2, 43.8, 22, 5.6)->raw('<path d="M3.2 49.6H27" stroke="#333" stroke-width=".12"/>')->text(3.2, 51.2, dt('Ausstellende Stelle') . ' · ' . user_display($c['u']), 1.15, ['w' => 40, 'c' => '#333']);
-    $b->text(82.4, 49.4, $c['org'], 1.15, ['a' => 'end', 'w' => 23, 'c' => '#333'])->text(82.4, 51.2, trim(org('org_street') . ' · ' . org('org_city'), ' ·'), 1.15, ['a' => 'end', 'w' => 23, 'c' => '#333'])->micro(0, 53.3, 85.6, 'SANANDREASSTATEIDENTIFICATION', $pal[1]);
-    return [$k, $b];
+    $sign = function (float $x, float $y) use ($b, $c): void {
+        $b->issuer($c['u'], $x, $y - 5.8, 22, 5.6)->raw("<path d=\"M$x {$y}h24\" stroke=\"#333\" stroke-width=\".12\"/>")->text($x, $y + 1.6, dt('Ausstellende Stelle') . ' · ' . user_display($c['u']), 1.15, ['w' => 34, 'c' => '#333']);
+    };
+    $addr = trim(org('org_street') . ' · ' . org('org_city'), ' ·');
+    if ($tall) {
+        $b->para(3.2, 41.6, dt(identity_note($c['key'])), 1.4, 47, ['c' => '#2a3440'], 5);
+        $b->qr($c['doc'], 3.7, 49.6, 15)->text(11.2, 67.4, $c['code'], 1.7, ['a' => 'middle', 'f' => 'mono', 'b' => 1])->stamp($c['doc'], 38, 57.4, 7);
+        $sign(3.2, 75.4);
+        $b->barcode(30, 69.4, 21, 5, $c['no'])->text(51, 76.4, $c['no'], 1.4, ['a' => 'end', 'f' => 'mono', 'b' => 1]);
+        $b->text(3.2, 81.6, trim($c['org'] . ' · ' . $addr, ' ·'), 1.15, ['w' => 47, 'c' => '#333'])->micro(0, 84.8, 54, 'SANANDREASSTATEIDENTIFICATION', $pal[1]);
+        return $b;
+    }
+    $b->qr($c['doc'], 67.6, 3.2, 14.4)->text(74.8, 20, $c['code'], 1.6, ['a' => 'middle', 'f' => 'mono', 'b' => 1])->stamp($c['doc'], 74.8, 29, 6.2);
+    $b->para(3.2, 38.4, dt(identity_note($c['key'])), 1.4, 60, ['c' => '#2a3440'], 3);
+    $sign(3.2, 49.4);
+    $b->rect(49.2, 41.8, 33.8, 6.4, '#fff', .2)->barcode(50, 42.2, 32.2, 4.2, $c['no'])->text(66.1, 47.8, $c['no'], 1.3, ['a' => 'middle', 'f' => 'mono', 'b' => 1]);
+    $b->text(83, 51, trim($c['org'] . ' · ' . $addr, ' ·'), 1.15, ['a' => 'end', 'w' => 44, 'c' => '#333'])->micro(0, 53.1, 85.6, 'SANANDREASSTATEIDENTIFICATION', $pal[1]);
+    return $b;
 }
 
 /** Europäischer Aufbau derselben Karten. */
@@ -204,16 +280,13 @@ function identity_state_eu(array $c): array
     $s = $c['s'];
     $pal = identity_palette($c);
     $dl = $c['key'] === 'gov_fuehrerschein';
-    $k = identity_ground($c, $pal);
-    $k->rosette(58, 30, 19, $pal[0], .42, 40)->rosette(58, 30, 9, $pal[6], .4, 24)->rosette(9, 48, 9, $pal[6], .28, 24);
-    // Kopf: blaues Feld mit Sternenkranz, Titel
-    $stars = '';
-    for ($i = 0; $i < 12; $i++) {
-        $stars .= '<path d="' . IdCard::star(round(4 * sin($i * M_PI / 6), 2), round(-4 * cos($i * M_PI / 6), 2), .62, .25) . '"/>';
-    }
-    $k->raw('<g transform="translate(9.6 7.6)"><rect x="-6.4" y="-5.2" width="12.8" height="10.4" rx=".8" fill="#17408f"/><g fill="#f5cf45">' . $stars . '</g></g>')->text(9.6, 8.7, 'SA', 3, ['a' => 'middle', 'b' => 1, 'c' => '#fff']);
+    $art = $dl ? 'eu_fuehrerschein' : $c['key'];
+    $k = identity_ground($c, $art);
+    $k->rect(0, 0, 85.6, 12.4, $k->gradient('tb', [[0, '#ffffff', .7], [1, '#ffffff', .3]], 1, 0));
+    // Kopf: Staatsflagge, Titel
+    identity_flag($k, 3.2, 2.4, 12.8, 9.2);
     $title = $c['key'] === 'gov_lizenz' && $s('art') !== '' ? dt($s('art')) : $c['title'];
-    $k->text(18, 6.3, mb_strtoupper(dt('Staat San Andreas')), 1.9, ['c' => $pal[1], 'ls' => .3, 'b' => 1])->text(18, 10.7, mb_strtoupper($title), 4, ['c' => $pal[0], 'b' => 1, 'w' => 63]);
+    $k->text(18, 6.2, mb_strtoupper(dt('Staat San Andreas')), 2.3, ['f' => 'title', 'c' => $pal[1], 'ls' => .2])->text(18, 10.7, mb_strtoupper($title), 4, ['c' => $pal[0], 'b' => 1, 'w' => 63]);
     $k->text(82.2, 6.4, $c['no'], 3.2, ['a' => 'end', 'b' => 1, 'f' => 'mono', 'w' => 22]);
     $k->raw("<path d=\"M18 12.4H82.2\" stroke=\"{$pal[0]}\" stroke-width=\".2\"/>")->micro(18, 13.4, 64, 'STAATSANANDREASAUSWEISDOKUMENT', $pal[1]);
     $k->photo(3.4, 14.6, 25, 32, $c['photo'], $c['initials'], $c['key'] === 'gov_ausweis' ? 'gray' : '');
@@ -245,11 +318,10 @@ function identity_state_eu(array $c): array
     } elseif ($c['key'] === 'gov_behinderung') {
         identity_icon($k, 'wheelchair', 77, 19, 7, $pal[0]);
     }
-    $k->holo(66, 45.4, 5.6, .5)->photo(72, 38.6, 10, 12.6, $c['photo'], $c['initials'], 'ghost')->text(16, 49.4, $c['no'], 1.7, ['a' => 'middle', 'b' => 1, 'f' => 'mono', 'o' => .6])->micro(0, 53.4, 85.6, $c['no'] . 'SANANDREAS', $pal[1]);
+    $k->photo(72, 38.6, 10, 12.6, $c['photo'], $c['initials'], 'ghost')->holo(66, 45, 6.4)->text(16, 49.4, $c['no'], 1.7, ['a' => 'middle', 'b' => 1, 'f' => 'mono', 'o' => .6])->micro(0, 53.1, 85.6, $c['no'] . 'SANANDREAS', $pal[1])->sheet();
 
     // ------------------------------------------------------------- Rückseite
-    $b = identity_ground($c, [$pal[0], $pal[1], $pal[2], '#ffffff', $pal[3], $pal[5], $pal[6]], 85.6, 54, false, .34);
-    $b->seal(42, 20, 14, $pal[0], .12)->rosette(74, 14, 12, $pal[6], .3, 28);
+    $b = identity_ground($c, $art, 85.6, 54, true);
     $g = fn(float $x, float $y, string $l, string $v, float $w = 24) => $b->field($x, $y, '', dt($l), $v, ['s' => 2, 'w' => $w, 'lc' => $pal[1]]);
     if ($dl) {
         $b->raw("<g stroke=\"{$pal[1]}\" stroke-width=\".12\" fill=\"none\"><path d=\"M4 4H62M4 7.4H62M4 12.4H62M4 17.4H62M4 22.4H62M4 27.4H62M4 4V27.4M13 4V27.4M28 4V27.4M45 4V27.4M62 4V27.4\"/></g>");
@@ -295,6 +367,27 @@ function identity_state_eu(array $c): array
     return [$k, $b];
 }
 
+/** Flagge des Staats San Andreas (keine Europaflagge: der Staat liegt in den USA). */
+function identity_flag(IdCard $k, float $x, float $y, float $w, float $h): void
+{
+    $rays = '';
+    for ($i = 0; $i < 13; $i++) {
+        $a = M_PI * (1 + ($i + .5) / 13);
+        [$u, $v] = [cos($a - .06), sin($a - .06)];
+        [$p, $q] = [cos($a + .06), sin($a + .06)];
+        $rays .= sprintf('M%.2f %.2fL%.2f %.2fL%.2f %.2fZ', 1.6 * cos($a), 1.6 * sin($a), 9 * $u, 9 * $v, 9 * $p, 9 * $q);
+    }
+    $id = 'fl' . (int) ($x * 10);
+    $k->def("<clipPath id=\"$id\"><rect x=\"-6.4\" y=\"-4.6\" width=\"12.8\" height=\"9.2\" rx=\".7\"/></clipPath>");
+    $k->raw('<g transform="translate(' . ($x + $w / 2) . ' ' . ($y + $h / 2) . ') scale(' . round($w / 12.8, 3) . ')"><g clip-path="url(#' . $id . ')"><rect x="-6.4" y="-4.6" width="12.8" height="9.2" fill="#16305f"/>'
+        . '<g transform="translate(0 2)"><path d="' . $rays . '" fill="#e9b949" opacity=".5"/></g>'
+        . '<path d="M-6.4 2L-3.6 -.4L-2.3 .7L.2 -1.7L2.6 .6L3.9 -.5L6.4 1.7V2.6H-6.4Z" fill="#f4f1e6"/><path d="M.2 -1.7L2.6 .6L1.2 2.2L.6 .4ZM-3.6 -.4L-2.3 .7L-3 2.2ZM3.9 -.5L6.4 1.7V2.2H4.4Z" fill="#b9c4d4"/>'
+        . '<rect x="-6.4" y="2.2" width="12.8" height="2.4" fill="#a61c28"/><rect x="-6.4" y="2.05" width="12.8" height=".3" fill="#e9b949"/>'
+        . '<path d="' . IdCard::star(0, -2.6, 1.35, .54) . '" fill="#f6cf55"/></g>'
+        . '<rect x="-6.33" y="-4.53" width="12.66" height="9.06" rx=".65" fill="none" stroke="#0b1c3a" stroke-opacity=".45" stroke-width=".14"/></g>');
+    $k->text($x + $w / 2, $y + $h * .925, 'SAN ANDREAS', 1.35 * $w / 12.8, ['a' => 'middle', 'b' => 1, 'c' => '#fff', 'ls' => .12]);
+}
+
 /** Hinweistext auf der Rückseite. */
 function identity_note(string $key): string
 {
@@ -333,9 +426,9 @@ function identity_icon(IdCard $k, string $name, float $x, float $y, float $s, st
 function identity_passport(array $c): array
 {
     $s = $c['s'];
-    $k = identity_ground($c, ['#27507f', '#122c4d', '#f9f6ea', '#e3ecf3', '#cfe0ea', '#4a7fb0', '#b7793a'], 125, 88, true, .42);
-    $k->rosette(84, 38, 27, '#2c6a92', .34, 48)->rosette(84, 38, 13, '#b7793a', .4, 30)->seal(84, 38, 11, '#27507f', .14);
-    $k->text(5, 7, mb_strtoupper(dt('Staat San Andreas')), 2.6, ['b' => 1, 'c' => '#122c4d', 'ls' => .5])->text(5, 11.6, mb_strtoupper(dt($s('passart') ?: 'Reisepass')), 3.8, ['b' => 1, 'c' => '#8a1c2b']);
+    $k = identity_ground($c, 'pass', 125, 88);
+    $k->surface = 'paper';
+    $k->text(5, 7, mb_strtoupper(dt('Staat San Andreas')), 3.6, ['f' => 'title', 'c' => '#122c4d', 'ls' => .3])->text(5, 11.6, mb_strtoupper(dt($s('passart') ?: 'Reisepass')), 3.8, ['b' => 1, 'c' => '#8a1c2b']);
     $k->micro(0, 13.6, 125, 'SANANDREASREISEPASS', '#122c4d', .6);
     $k->photo(5, 16, 34, 43.5, $c['photo'], $c['initials']);
     $f = fn(float $x, float $y, string $l, string $v, float $w = 30, float $sz = 2.8) => $k->field($x, $y, '', dt($l), $v, ['s' => $sz, 'l' => 1.4, 'w' => $w, 'lc' => '#27507f']);
@@ -352,7 +445,7 @@ function identity_passport(array $c): array
     $f(76, 46.4, 'Behörde', $c['org'], 28.5, 2.4);
     $f(43, 51.8, 'Gültig bis', $c['until']);
     $k->holder(74, 53, 30, $c['name'], 5.4)->text(76, 60.6, dt('Unterschrift Inhaber/in'), 1.3, ['c' => '#27507f']);
-    $k->holo(33, 55.5, 7.5, .5)->photo(106, 45.6, 13.6, 17, $c['photo'], $c['initials'], 'ghost');
+    $k->photo(106, 45.6, 13.6, 17, $c['photo'], $c['initials'], 'ghost')->holo(35.5, 54.5, 8.2)->sheet(.2);
     $k->rect(0, 65, 125, 23, '#fff', 0, 'opacity=".75"');
     $no = IdCard::mrzText($c['no'], 9);
     $dob = ($c['p']['dob'] ?? '') !== '' ? date('ymd', strtotime((string) $c['p']['dob'])) : '<<<<<<';
@@ -363,13 +456,17 @@ function identity_passport(array $c): array
     $k->mrz(5, 73, 115, ['P<XSA' . IdCard::mrzText($c['last'] . '<<' . $c['first'], 39), $l2], 4.2);
     // Einband
     $b = new IdCard(125, 88, $c['seed'] . 'b');
-    $cov = ['Dienstpass' => ['#1c3b2c', '#0c2018'], 'Diplomatenpass' => ['#3a1016', '#1d070a']][$s('passart')] ?? ['#17294d', '#0a1530'];
-    $b->rect(0, 0, 125, 88, $b->gradient('bg', [[0, $cov[0], 1], [.5, $cov[1], 1], [1, $cov[0], 1]]));
-    $b->def("<filter id=\"{$b->uid}n\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"1.1\" numOctaves=\"3\"/><feColorMatrix values=\"0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 -.12\"/></filter>")->raw("<rect width=\"125\" height=\"88\" filter=\"url(#{$b->uid}n)\" opacity=\".5\"/>");
-    $gold = $b->gradient('go', [[0, '#f7e3a0', 1], [.35, '#c9982f', 1], [.55, '#f4dc92', 1], [1, '#a87c20', 1]]);
-    $b->raw("<rect x=\"62.3\" width=\".4\" height=\"88\" fill=\"#000\" opacity=\".45\"/>");
-    $b->text(93.7, 14, mb_strtoupper(dt('Staat San Andreas')), 3.3, ['a' => 'middle', 'b' => 1, 'c' => $gold, 'ls' => .5, 'f' => 'serif', 'w' => 52]);
-    $b->seal(93.7, 41, 18, $gold, 1, mb_strtoupper(dt('Staat San Andreas')) . ' ★ LIBERTAS ET ORDO ★ ')->text(93.7, 70, mb_strtoupper(dt($s('passart') ?: 'Reisepass')), 5.4, ['a' => 'middle', 'b' => 1, 'c' => $gold, 'ls' => .6, 'f' => 'serif', 'w' => 52]);
+    $b->surface = 'paper';
+    $b->image(['Dienstpass' => 'cover_dienst', 'Diplomatenpass' => 'cover_diplomat'][$s('passart')] ?? 'cover');
+    $gold = $b->gradient('go', [[0, '#e9c878', 1], [.35, '#b98a35', 1], [.55, '#efd591', 1], [1, '#a87c2c', 1]]);
+    $foil = ['a' => 'middle', 'c' => $gold, 'f' => 'title', 'w' => 54];
+    // Prägung: dunkle Kante oben links, helle unten rechts
+    $press = function (float $y, string $t, float $size, float $ls) use ($b, $foil): void {
+        $b->text(93.7 - .09, $y - .1, $t, $size, ['c' => '#000', 'o' => .55, 'ls' => $ls] + $foil)->text(93.7 + .08, $y + .09, $t, $size, ['c' => '#fff', 'o' => .16, 'ls' => $ls] + $foil)->text(93.7, $y, $t, $size, ['ls' => $ls] + $foil);
+    };
+    $press(13.6, mb_strtoupper(dt('Staat San Andreas')), 4.2, .35);
+    $b->image('crest', 73.7, 20, 40, 40)->ring(93.7, 40, 15.05, 'LIBERTAS ET ORDO ★ ' . mb_strtoupper(dt('Staat San Andreas')) . ' ★ ', 2.3, '#d8b25c');
+    $press(70.6, mb_strtoupper(dt($s('passart') ?: 'Reisepass')), 5.6, .5);
     $b->raw("<g transform=\"translate(93.7 78.4)\" fill=\"none\" stroke=\"$gold\" stroke-width=\".55\"><rect x=\"-4.4\" y=\"-2.5\" width=\"8.8\" height=\"5\"/><circle r=\"1.4\"/><path d=\"M-4.4 0H-1.4M1.4 0H4.4\"/></g>");
     $b->qr($c['doc'], 8, 62, 15)->text(8, 81, $c['code'], 1.9, ['f' => 'mono', 'b' => 1, 'c' => '#e8dcb8'])->para(27, 66, dt('Dieser Pass bleibt Eigentum des Staats San Andreas. Verlust oder Diebstahl ist sofort zu melden. Veränderungen machen ihn ungültig.'), 1.7, 32, ['c' => '#cfc6a8'], 7);
     $b->text(8, 84.4, $c['number'], 1.5, ['f' => 'mono', 'c' => '#cfc6a8']);
@@ -387,24 +484,24 @@ function identity_agency(array $c): array
     $dark = '#' . implode('', array_map(fn($h) => str_pad(dechex((int) (hexdec($h) * .45)), 2, '0', STR_PAD_LEFT), str_split(substr($main, 1), 2)));
     $func = $s('function') ?: (string) ($c['emp']['rank_name'] ?? '');
     $badge = (string) ($c['emp']['badge_number'] ?? '');
-    $k = identity_ground($c, [$main, $dark, '#ffffff', '#eef2f7', '#dbe4ee', $main, '#b08a3e'], 85.6, 54, $c['us'], .24);
-    $k->rosette(66, 34, 14, $main, .3, 34);
+    $k = identity_ground($c, 'dienst');
+    $k->rect(0, 0, 85.6, 54, $main, 0, 'opacity=".07"');
     // Kopfband mit Wappen
     $k->rect(0, 0, 85.6, 13.4, $k->gradient('hd', [[0, $dark, 1], [.55, $main, 1], [1, $dark, 1]], 1, 0))->rect(0, 13.4, 85.6, .7, $k->gradient('au', [[0, '#a97a22', 1], [.5, '#f6e09a', 1], [1, '#a97a22', 1]], 1, 0));
     $k->raw("<circle cx=\"9.4\" cy=\"9.6\" r=\"7.7\" fill=\"#fff\" stroke=\"#c79a36\" stroke-width=\".5\"/>")->logo(3.6, 3.8, 11.6);
     $k->text(19.4, 5, mb_strtoupper(dt('Staat San Andreas')), 1.6, ['c' => '#f3dc8a', 'ls' => .4, 'b' => 1])->text(19.4, 9.6, mb_strtoupper($c['org']), 3.4, ['b' => 1, 'c' => '#fff', 'w' => 63]);
     $k->text(19.4, 12.2, mb_strtoupper($c['title']), 1.6, ['c' => '#fff', 'ls' => .5]);
-    $k->rect(2.9, 18.3, 23.2, 29.4, '#fff', .5)->photo(3.3, 18.7, 22.4, 28.6, $c['photo'], $c['initials']);
+    $k->rect(3.1, 18.5, 22.95, 29.2, '#000', .3, 'opacity=".16"')->photo(3.3, 18.7, 22.4, 28.6, $c['photo'], $c['initials']);
     $x = 29;
-    $k->text($x, 20.8, mb_strtoupper($c['last']), 4, ['b' => 1, 'c' => $dark, 'w' => 52])->text($x, 24.6, trim(($c['emp']['title'] ?? '') . ' ' . $c['first']), 3, ['w' => 50]);
-    $k->rect($x, 26.4, min(52, IdCard::measure(mb_strtoupper($func), true) * 2.3 + 3), 4, $main, .5)->text($x + 1.5, 29.2, mb_strtoupper($func), 2.3, ['b' => 1, 'c' => '#fff', 'w' => 49]);
+    $k->text($x, 20.8, mb_strtoupper($c['last']), 4, ['b' => 1, 'c' => $dark, 'w' => 37, 'r' => 1])->text($x, 24.6, trim(($c['emp']['title'] ?? '') . ' ' . $c['first']), 3, ['w' => 37]);
+    $k->rect($x, 26.4, min(52, IdCard::measure(mb_strtoupper($func), true) * 2.53 + 3), 4, $main, .5)->text($x + 1.5, 29.2, mb_strtoupper($func), 2.3, ['b' => 1, 'c' => '#fff', 'w' => 49]);
     $k->text($x, 33.2, (string) ($c['emp']['departments'] ?? ''), 1.9, ['w' => 50, 'c' => '#333']);
-    $k->field($x, 35.8, '', dt('Dienst-Nr.'), $badge ?: '—', ['s' => 3, 'w' => 16, 'c' => '#b01722'])->field($x + 17.5, 35.6, '', dt('Gültig bis'), $c['until'], ['s' => 2.4, 'w' => 16])->field($x + 17.5, 40.6, '', dt('Ausgestellt'), $c['issued'], ['s' => 2.1, 'w' => 16]);
+    $k->field($x, 35.8, '', dt('Dienst-Nr.'), $badge ?: '—', ['s' => 3, 'w' => 16, 'c' => '#b01722', 'r' => 1])->field($x + 17.5, 35.6, '', dt('Gültig bis'), $c['until'], ['s' => 2.4, 'w' => 16])->field($x + 17.5, 40.6, '', dt('Ausgestellt'), $c['issued'], ['s' => 2.1, 'w' => 16]);
     $k->holder($x, 44, 30, $c['name'], 3.9)->text($x, 50, dt('Unterschrift Inhaber/in'), 1.1, ['c' => '#3c5877']);
-    $k->chip(65.6, 17.4, .85)->holo(68, 41.6, 6.2, .55)->photo(73, 35.6, 9.6, 12, $c['photo'], $c['initials'], 'ghost');
-    $k->rect(0, 50.9, 85.6, 3.1, $dark)->text(42.8, 53, mb_strtoupper($func ?: $c['title']), 1.7, ['a' => 'middle', 'c' => '#f3dc8a', 'b' => 1, 'ls' => .7, 'w' => 76]);
+    $k->chip(68.4, 17.2, .98)->photo(73, 35.6, 9.6, 12, $c['photo'], $c['initials'], 'ghost')->holo(67.6, 41.6, 6.6);
+    $k->rect(0, 50.9, 85.6, 3.1, $dark)->text(42.8, 53, mb_strtoupper($func ?: $c['title']), 1.7, ['a' => 'middle', 'c' => '#f3dc8a', 'b' => 1, 'ls' => .7, 'w' => 76])->sheet();
     // Rückseite
-    $b = identity_ground($c, [$main, $dark, '#ffffff', '#f3f6fa', '#e3eaf2', $main, '#b08a3e'], 85.6, 54, false, .2);
+    $b = identity_ground($c, 'dienst', 85.6, 54, true);
     $b->rect(0, 3.6, 85.6, 9.4, $b->gradient('mg', [[0, '#0d0d0f', 1], [.45, '#2c2c31', 1], [.55, '#1a1a1d', 1], [1, '#0a0a0b', 1]], 0, 1));
     $access = implode(', ', array_map(fn($a) => dt(opt_label($c['type'], 'access', $a)), (array) ($c['d']['access'] ?? [])));
     $b->field(3.6, 15.4, '', dt('Zugang'), $access ?: '—', ['s' => 2, 'w' => 50])->field(58, 15.4, '', dt('Blutgruppe'), $s('blood_type') ?: '—', ['s' => 2.4, 'w' => 22, 'c' => '#b01722']);
@@ -422,18 +519,17 @@ function identity_bar(array $c): array
 {
     $s = $c['s'];
     $pal = identity_palette($c);
-    $k = identity_ground($c, $pal, 85.6, 54, false, .3);
+    $k = identity_plain($c, '#fdfaf4', '#e3d3c2', .34);
     $gold = $k->gradient('go', [[0, '#b98b2e', 1], [.5, '#ecd58c', 1], [1, '#9c7221', 1]]);
-    $k->rosette(64, 30, 20, $pal[0], .28, 40)->seal(64, 30, 12, $pal[0], .17);
-    $k->rect(0, 0, 3.2, 54, $pal[1])->rect(3.2, 0, .5, 54, $gold);
-    $k->text(7, 7.2, mb_strtoupper(dt('Staat San Andreas')), 1.9, ['c' => $pal[1], 'ls' => .4, 'b' => 1])->text(7, 12, mb_strtoupper($c['title']), 4, ['f' => 'serif', 'b' => 1, 'c' => $pal[0], 'w' => 60])->rect(7, 13.4, 75, .3, $gold);
+        $k->rect(0, 0, 3.2, 54, $pal[1])->rect(3.2, 0, .5, 54, $gold);
+    $k->text(7, 7.2, mb_strtoupper(dt('Staat San Andreas')), 2.2, ['f' => 'title', 'c' => $pal[1], 'ls' => .25])->text(7, 12.1, mb_strtoupper($c['title']), 4.3, ['f' => 'title', 'c' => $pal[0], 'w' => 62, 'r' => 1])->rect(7, 13.4, 75, .3, $gold);
     $k->raw("<g transform=\"translate(77 7.6)\" fill=\"$gold\"><path d=\"M-.4 -4.6H.4V3.8H2.4V4.8H-2.4V3.8H-.4ZM-5 -3.4H5V-2.7H-5Z\"/><path d=\"M-6.6 1L-4.6 -2.8L-2.6 1A2 1.5 0 0 1 -6.6 1ZM2.6 1L4.6 -2.8L6.6 1A2 1.5 0 0 1 2.6 1Z\"/></g>");
     $k->photo(7, 16.4, 23, 29.6, $c['photo'], $c['initials']);
     $k->text(33, 19.6, mb_strtoupper($c['last']), 3.6, ['b' => 1, 'w' => 48])->text(33, 23.4, $c['first'], 3, ['w' => 48])->text(33, 26.8, $s('funktion') !== '' ? dt($s('funktion')) : '', 2.1, ['c' => $pal[0], 'b' => 1, 'w' => 48]);
     $k->field(33, 29.4, '', dt('Zulassungs-Nr.'), $c['no'], ['s' => 2.8, 'w' => 22, 'c' => '#8a1c2b'])->field(57, 29.4, '', dt('Zugelassen seit'), fmt_date($s('zugelassen')), ['s' => 2.2, 'w' => 22])->field(33, 34.6, '', dt('Kanzlei'), $s('kanzlei'), ['w' => 48])->field(33, 39.4, '', dt('Gültig bis'), $c['until'], ['w' => 22, 's' => 2.4]);
-    $k->holder(33, 43.4, 28, $c['name'])->text(33, 50.8, dt('Unterschrift Inhaber/in'), 1.1, ['c' => $pal[1]])->holo(76, 44.4, 6, .5)->micro(3.8, 53.3, 81, 'STATEBAROFSANANDREAS', $pal[1]);
-    $b = identity_ground($c, [$pal[0], $pal[1], '#fff', $pal[2], $pal[3], $pal[5], $pal[6]], 85.6, 54, false, .24);
-    $b->seal(26, 27, 17, $pal[0], .13)->rect(0, 0, 85.6, 3, $pal[1])->rect(0, 3, 85.6, .4, '#c79a36');
+    $k->holder(33, 43.4, 28, $c['name'])->text(33, 50.8, dt('Unterschrift Inhaber/in'), 1.1, ['c' => $pal[1]])->holo(75, 43.6, 7)->micro(3.8, 53.1, 81, 'STATEBAROFSANANDREAS', $pal[1])->sheet();
+    $b = identity_plain($c, '#ffffff', '#efe4d8', .22, true);
+    $b->seal(26, 27, 17, $pal[0], .10)->rect(0, 0, 85.6, 3, $pal[1])->rect(0, 3, 85.6, .4, '#c79a36');
     $b->text(4, 10, dt('Zutritt zu Gerichten und Haftanstalten'), 2.4, ['b' => 1, 'c' => $pal[0], 'w' => 58]);
     $b->para(4, 14, dt('Die Inhaberin / der Inhaber ist beim Gericht des Staats San Andreas als Rechtsbeistand zugelassen und berechtigt, Mandanten in Gewahrsam und Haft aufzusuchen. Der Ausweis ist beim Betreten vorzuzeigen und bei Verlust der Zulassung zurückzugeben.'), 1.6, 58, ['c' => '#333'], 7);
     $b->issuer($c['u'], 4, 32, 24, 7)->raw('<path d="M4 39.4H34" stroke="#333" stroke-width=".12"/>')->text(4, 41.2, dt('Ausstellende Stelle') . ' · ' . user_display($c['u']), 1.3, ['w' => 56]);
@@ -449,12 +545,11 @@ function identity_lanyard(array $c): array
     $press = $c['key'] === 'gov_presse';
     [$main, $dark, $word] = $press ? ['#c8102e', '#5f0715', dt('Presse')] : ['#0f7a5a', '#073b2c', dt('Besucher')];
     $slot = fn(IdCard $x) => $x->rect(20, 2.6, 14, 3, '#5a6470', 1.5)->rect(20.25, 2.85, 13.5, 2.5, '#20262d', 1.25);
-    $k = new IdCard(54, 85.6, $c['seed']);
-    $k->rect(0, 0, 54, 85.6, $k->gradient('bg', [[0, '#ffffff', 1], [1, '#e4eaf0', 1]]))->waves($main, '#8aa0b4', .28, 30, 85.6)->rosette(27, 60, 22, $main, .2, 40);
-    $k->rect(0, 0, 54, 26, $k->gradient('hd', [[0, $dark, 1], [.6, $main, 1], [1, $dark, 1]], 1, 1));
+    $k = identity_plain($c, '#ffffff', '#dfe6ed', .26, false, 54, 85.6);
+        $k->rect(0, 0, 54, 26, $k->gradient('hd', [[0, $dark, 1], [.6, $main, 1], [1, $dark, 1]], 1, 1));
     $k->raw('<g fill="#fff" opacity=".07">' . implode('', array_map(fn($i) => '<path d="M' . (-20 + $i * 7) . ' 26L' . (-6 + $i * 7) . ' 0h3L' . (-17 + $i * 7) . ' 26Z"/>', range(0, 11))) . '</g>');
     $slot($k);
-    $k->text(27, 18, mb_strtoupper($word), 10, ['a' => 'middle', 'b' => 1, 'c' => '#fff', 'w' => 48])->text(27, 22.6, mb_strtoupper($press ? dt('Staat San Andreas') : $c['org']), 1.9, ['a' => 'middle', 'c' => '#fff', 'ls' => .3, 'w' => 47]);
+    $k->text(27, 18, mb_strtoupper($word), 10, ['a' => 'middle', 'b' => 1, 'c' => '#fff', 'w' => 48, 'r' => 1])->text(27, 22.6, mb_strtoupper($press ? dt('Staat San Andreas') : $c['org']), 1.9, ['a' => 'middle', 'c' => '#fff', 'ls' => .3, 'w' => 47]);
     $k->rect(13.6, 28.2, 26.8, 33.8, '#fff', .8, 'stroke="' . $main . '" stroke-width=".5"')->photo(14.2, 28.8, 25.6, 32.6, $c['photo'], $c['initials']);
     $k->text(27, 66.6, $c['name'], 4, ['a' => 'middle', 'b' => 1, 'w' => 49]);
     $sub = $press ? $s('medium') : $s('firma');
@@ -464,9 +559,9 @@ function identity_lanyard(array $c): array
     if (!$press && $s('begleitung') !== '') {
         $k->text(27, 84.6, mb_strtoupper(dt($s('begleitung'))), 1.7, ['a' => 'middle', 'c' => '#fff', 'b' => 1, 'ls' => .3]);
     }
-    $k->holo(43.6, 57, 6, .55);
-    $b = new IdCard(54, 85.6, $c['seed'] . 'b');
-    $b->rect(0, 0, 54, 85.6, '#fbfcfd')->waves($main, '#8aa0b4', .2)->rect(0, 0, 54, 8, $dark);
+    $k->holo(43, 56.6, 7)->sheet(.2);
+    $b = identity_plain($c, '#ffffff', '#eef1f5', .2, true, 54, 85.6);
+    $b->rect(0, 0, 54, 8, $dark);
     $slot($b);
     $b->logo(18, 11, 18)->text(27, 33, $c['org'], 2.3, ['a' => 'middle', 'b' => 1, 'w' => 47]);
     $b->para(5, 38, dt($press ? 'Die Inhaberin / der Inhaber ist als Pressevertreter/in anerkannt. Behörden werden gebeten, die Arbeit im Rahmen der Einsatzlage zu unterstützen. Absperrungen dürfen nur mit Zustimmung der Einsatzleitung betreten werden.'
@@ -486,17 +581,16 @@ function identity_insurance(array $c): array
     $kasse = $s('kasse') ?: (string) ($c['p']['insurance'] ?? '') ?: 'San Andreas Health';
     $nr = $s('versnr') ?: (string) ($c['p']['insurance_number'] ?? '') ?: $c['no'];
     [$a, $b2, $hi] = ['Basis' => ['#2b7f9e', '#125066', '#8fd3e6'], 'Premium' => ['#2a2d3a', '#0c0e16', '#d9b65c']][$s('tarif')] ?? ['#0f7f6e', '#064a43', '#8be0c4'];
-    $k = new IdCard(85.6, 54, $c['seed']);
-    $k->rect(0, 0, 85.6, 54, $k->gradient('bg', [[0, $a, 1], [1, $b2, 1]]));
-    $k->raw("<g fill=\"$hi\" opacity=\".16\"><path d=\"M0 40Q22 20 46 34T85.6 18V54H0Z\"/><path d=\"M0 48Q28 30 52 42T85.6 30V54H0Z\"/></g>")->waves($hi, '#ffffff', .22);
+    $k = identity_plain($c, $a, $b2, .34, false, 85.6, 54, 'light');
+    $k->raw("<g fill=\"$hi\" opacity=\".16\"><path d=\"M0 40Q22 20 46 34T85.6 18V54H0Z\"/><path d=\"M0 48Q28 30 52 42T85.6 30V54H0Z\"/></g>");
     $k->raw('<path d="M5 5.6h3v3h3v3h-3v3h-3v-3h-3v-3h3z" fill="#fff"/>')->text(13, 9.4, $kasse, 4, ['b' => 1, 'c' => '#fff', 'w' => 44])->text(13, 13, $c['title'], 1.9, ['c' => '#fff', 'o' => .85, 'w' => 44]);
     $k->photo(65, 5, 16.6, 21, $c['photo'], $c['initials'])->chip(5.4, 18.4, 1);
     $k->text(80.8, 31, mb_strtoupper($s('tarif') !== '' ? dt($s('tarif')) : ''), 2.4, ['a' => 'end', 'b' => 1, 'c' => $hi, 'ls' => .3]);
-    $k->text(5.4, 35.6, mb_strtoupper($c['name']), 3.4, ['b' => 1, 'c' => '#fff', 'w' => 56]);
-    $k->field(5.4, 39.6, '', dt('Versichertennummer'), $nr, ['s' => 2.8, 'c' => '#fff', 'lc' => '#d8eee9', 'f' => 'mono', 'w' => 34])->field(43, 39.6, '', dt('Geburtsdatum'), $c['dob'], ['s' => 2.4, 'c' => '#fff', 'lc' => '#d8eee9', 'w' => 18])->field(63, 39.6, '', dt('Gültig bis'), $c['until'], ['s' => 2.4, 'c' => '#fff', 'lc' => '#d8eee9', 'w' => 18]);
-    $k->holo(76, 47.6, 4.6, .6);
-    $b = new IdCard(85.6, 54, $c['seed'] . 'b');
-    $b->rect(0, 0, 85.6, 54, $b->gradient('bg', [[0, '#f7fafb', 1], [1, '#dfe9ea', 1]]))->waves($a, $hi, .22)->rect(0, 4, 85.6, 9, '#17191c');
+    $k->text(5.4, 35.6, mb_strtoupper($c['name']), 3.3, ['f' => 'mono', 'b' => 1, 'c' => '#eef3f4', 'w' => 74, 'r' => 1]);
+    $k->field(5.4, 39.6, '', dt('Versichertennummer'), $nr, ['s' => 2.7, 'c' => '#eef3f4', 'lc' => '#d8eee9', 'f' => 'mono', 'w' => 34, 'r' => 1])->field(43, 39.6, '', dt('Geburtsdatum'), $c['dob'], ['s' => 2.4, 'c' => '#fff', 'lc' => '#d8eee9', 'w' => 18])->field(63, 39.6, '', dt('Gültig bis'), $c['until'], ['s' => 2.4, 'c' => '#fff', 'lc' => '#d8eee9', 'w' => 18]);
+    $k->holo(57.6, 22.4, 5)->sheet(.2);
+    $b = identity_plain($c, '#fafcfd', '#dbe6e8', .24, true);
+    $b->rect(0, 4, 85.6, 9, '#17191c');
     $b->rect(4, 16, 56, 6.4, '#fff', .3)->raw('<path d="M4 17.4H60M4 18.8H60M4 20.2H60M4 21.6H60" stroke="#c4d2d6" stroke-width=".25"/>')->holder(6, 16.4, 40, $c['name'], 4.2)->text(4, 24.4, dt('Unterschrift Inhaber/in'), 1.2, ['c' => '#555']);
     $b->para(4, 28.4, dt('Bei jedem Arzt- und Klinikbesuch vorlegen. Notfälle werden unabhängig vom Versicherungsschutz behandelt. Verlust bitte der Versicherung melden.'), 1.6, 58, ['c' => '#333'], 4);
     $b->field(4, 36.4, '', dt('Notruf'), '911', ['s' => 4, 'c' => '#b01722'])->field(18, 36.4, '', dt('Ausgestellt'), $c['issued'], ['w' => 18])->field(38, 36.4, '', dt('Bürger-ID'), $c['cid'], ['w' => 24, 's' => 1.8, 'f' => 'mono']);
@@ -508,8 +602,8 @@ function identity_emergency(array $c): array
 {
     $s = $c['s'];
     $none = dt('keine bekannt');
-    $k = new IdCard(85.6, 54, $c['seed']);
-    $k->rect(0, 0, 85.6, 54, $k->gradient('bg', [[0, '#ffffff', 1], [1, '#f6e4e4', 1]]))->waves('#d9534f', '#e9a3a3', .2)->rect(0, 0, 85.6, 11.4, $k->gradient('hd', [[0, '#c4121f', 1], [1, '#8a0a14', 1]], 1, 0));
+    $k = identity_plain($c, '#ffffff', '#f3dcdc', .24);
+    $k->rect(0, 0, 85.6, 11.4, $k->gradient('hd', [[0, '#c4121f', 1], [1, '#8a0a14', 1]], 1, 0));
     $arm = '<rect x="-1.05" y="-4.4" width="2.1" height="8.8" rx=".3"/>';
     $k->raw("<g transform=\"translate(7.6 5.7)\" fill=\"#fff\">$arm<g transform=\"rotate(60)\">$arm</g><g transform=\"rotate(-60)\">$arm</g></g><path d=\"M7.6 2.4V9.2M6.7 4Q8.6 4.8 7.6 5.6T7.6 7.4T7.6 8.8\" stroke=\"#c4121f\" stroke-width=\".35\" fill=\"none\"/>");
     $k->text(15, 6, mb_strtoupper($c['title']), 4, ['b' => 1, 'c' => '#fff', 'w' => 48])->text(15, 9.2, $c['org'], 1.7, ['c' => '#fff', 'w' => 50]);
@@ -520,9 +614,9 @@ function identity_emergency(array $c): array
     $k->field(25.6, 24.6, '', dt('Im Notfall benachrichtigen'), $s('kontakt') ?: '—', ['w' => 40]);
     $k->rect(25.6, 29.6, 56.8, 9, '#fff', .6, 'stroke="#c4121f" stroke-width=".35"')->text(26.8, 31.8, mb_strtoupper(dt('Allergien')), 1.5, ['b' => 1, 'c' => '#c4121f'])->para(26.8, 34.6, $s('allergien') ?: (string) ($c['p']['allergies'] ?? '') ?: $none, 2.2, 54, ['b' => 1], 2);
     $k->text(3.6, 42, dt('Erkrankungen'), 1.3, ['c' => '#8a0a14'])->para(3.6, 44.4, $s('erkrankungen') ?: $none, 1.8, 38, ['b' => 1], 3);
-    $k->text(44, 42, dt('Dauermedikation'), 1.3, ['c' => '#8a0a14'])->para(44, 44.4, $s('medikamente') ?: $none, 1.8, 38, ['b' => 1], 3)->micro(0, 53.3, 85.6, 'NOTFALLAUSWEIS911', '#8a0a14');
-    $b = new IdCard(85.6, 54, $c['seed'] . 'b');
-    $b->rect(0, 0, 85.6, 54, '#fff')->waves('#d9534f', '#e9a3a3', .16)->rect(0, 0, 85.6, 3, '#c4121f')->rect(0, 51, 85.6, 3, '#c4121f');
+    $k->text(44, 42, dt('Dauermedikation'), 1.3, ['c' => '#8a0a14'])->para(44, 44.4, $s('medikamente') ?: $none, 1.8, 38, ['b' => 1], 3)->micro(0, 53.1, 85.6, 'NOTFALLAUSWEIS911', '#8a0a14')->sheet(.2);
+    $b = identity_plain($c, '#ffffff', '#f8ecec', .18, true);
+    $b->rect(0, 0, 85.6, 3, '#c4121f')->rect(0, 51, 85.6, 3, '#c4121f');
     $b->text(4, 9.4, mb_strtoupper(dt('Hinweis für Rettungskräfte')), 2.4, ['b' => 1, 'c' => '#c4121f', 'w' => 58])->para(4, 13.4, dt('Diese Person hat dem Mitführen ihrer medizinischen Angaben zugestimmt. Bitte im Notfall beachten und an die Klinik weitergeben. Notruf 911.'), 1.8, 58, [], 5);
     $b->issuer($c['u'], 4, 25, 24, 7)->raw('<path d="M4 32.4H34" stroke="#333" stroke-width=".12"/>')->text(4, 34.4, dt('Ärztlich bestätigt') . ' · ' . user_display($c['u']), 1.4, ['w' => 58])->field(4, 38, '', dt('Ausgestellt'), $c['issued'], ['w' => 20])->field(26, 38, '', dt('Gültig bis'), $c['until'], ['w' => 20])->text(4, 47.6, $c['number'], 1.5, ['f' => 'mono']);
     $b->qr($c['doc'], 66, 8, 15.4)->text(73.7, 26.2, $c['code'], 1.7, ['a' => 'middle', 'f' => 'mono', 'b' => 1])->logo(67.7, 31, 12);
@@ -532,14 +626,13 @@ function identity_emergency(array $c): array
 function identity_donor(array $c): array
 {
     $s = $c['s'];
-    $k = new IdCard(85.6, 54, $c['seed']);
-    $k->rect(0, 0, 85.6, 54, $k->gradient('bg', [[0, '#fff8ef', 1], [1, '#fbd9b8', 1]]))->waves('#e8772e', '#d9a441', .3)->rosette(70, 32, 17, '#e8772e', .3, 36);
+    $k = identity_plain($c, '#fff9f1', '#f9d2ab', .3);
     $k->rect(0, 0, 85.6, 11.6, $k->gradient('hd', [[0, '#e2641c', 1], [1, '#b8430c', 1]], 1, 0))->text(5, 7.6, mb_strtoupper($c['title']), 4.4, ['b' => 1, 'c' => '#fff', 'w' => 62])->raw('<path d="M77 9.6C69.6 5 73.6 .8 77 3.9C80.4 .8 84.4 5 77 9.6Z" fill="#fff"/>');
     $k->text(5, 14.6, mb_strtoupper(dt('Staat San Andreas')), 1.5, ['c' => '#8a3408', 'ls' => .3]);
     $k->field(5, 18, '', dt('Name, Vorname'), trim($c['last'] . ', ' . $c['first'], ', '), ['s' => 3.2, 'w' => 60])->field(5, 24.4, '', dt('Geburtsdatum'), $c['dob'], ['s' => 2.5, 'w' => 24])->field(32, 24.4, '', dt('Ausgestellt'), $c['issued'], ['s' => 2.5, 'w' => 24])->field(5, 30.2, '', dt('Anschrift'), str_replace("\n", ', ', $c['address']), ['s' => 2.3, 'w' => 60]);
-    $k->holder(5, 37.6, 34, $c['name'], 5.4)->raw('<path d="M5 45.4H44" stroke="#8a3408" stroke-width=".15"/>')->text(5, 47.4, dt('Unterschrift Inhaber/in'), 1.3, ['c' => '#8a3408'])->text(5, 51.4, $c['no'], 1.9, ['f' => 'mono', 'b' => 1])->holo(72, 41, 6.4, .5)->micro(0, 53.3, 85.6, 'ORGANSPENDERETTETLEBEN', '#8a3408');
-    $b = new IdCard(85.6, 54, $c['seed'] . 'b');
-    $b->rect(0, 0, 85.6, 54, '#fffaf4')->waves('#e8772e', '#d9a441', .2)->text(4, 6.4, dt('Für den Fall, dass nach meinem Tod eine Spende in Frage kommt, erkläre ich:'), 1.75, ['b' => 1, 'c' => '#8a3408', 'w' => 60]);
+    $k->holder(5, 37.6, 34, $c['name'], 5.4)->raw('<path d="M5 45.4H44" stroke="#8a3408" stroke-width=".15"/>')->text(5, 47.4, dt('Unterschrift Inhaber/in'), 1.3, ['c' => '#8a3408'])->text(5, 51.4, $c['no'], 1.9, ['f' => 'mono', 'b' => 1])->holo(71.6, 40, 7)->micro(0, 53.1, 85.6, 'ORGANSPENDERETTETLEBEN', '#8a3408')->sheet(.2);
+    $b = identity_plain($c, '#fffdfa', '#fdeedd', .2, true);
+    $b->text(4, 6.4, dt('Für den Fall, dass nach meinem Tod eine Spende in Frage kommt, erkläre ich:'), 1.75, ['b' => 1, 'c' => '#8a3408', 'w' => 60]);
     $sel = $s('entscheidung');
     $y = 11;
     foreach ($c['type']['fields'] as $f) {
@@ -567,58 +660,31 @@ function identity_wallet(array $c): array
     $kind = faction_kind();
     $rank = $s('function') ?: (string) ($c['emp']['rank_name'] ?? '');
     $badge = (string) ($c['emp']['badge_number'] ?? '');
-    $leather = function (IdCard $k): void {
-        $k->rect(0, 0, 85.6, 54, $k->gradient('le', [[0, '#2b2523', 1], [.5, '#161211', 1], [1, '#262120', 1]]));
-        $k->def("<filter id=\"{$k->uid}n\" x=\"0\" y=\"0\" width=\"1\" height=\"1\"><feTurbulence type=\"turbulence\" baseFrequency=\".9\" numOctaves=\"3\" seed=\"4\"/><feColorMatrix values=\"0 0 0 0 1 0 0 0 0 .9 0 0 0 0 .85 .5 0 0 0 -.12\"/></filter>")
-            ->raw("<rect width=\"85.6\" height=\"54\" filter=\"url(#{$k->uid}n)\" opacity=\".22\"/><rect x=\"1.8\" y=\"1.8\" width=\"82\" height=\"50.4\" rx=\"2.4\" fill=\"none\" stroke=\"#8a765c\" stroke-width=\".28\" stroke-dasharray=\"1.3 .8\"/>");
-    };
     // ------------------------------------------------ vorne: die Marke
     $k = new IdCard(85.6, 54, $c['seed']);
-    $leather($k);
-    $m = $silver ? ['#ffffff', '#aeb7c0', '#e9eef2', '#76818c', '#454d55'] : ['#fff4c4', '#d5a339', '#fbe59a', '#96691a', '#55390a'];
-    $met = $k->gradient('me', [[0, $m[0], 1], [.28, $m[1], 1], [.5, $m[2], 1], [.74, $m[3], 1], [1, $m[1], 1]]);
-    $met2 = $k->gradient('mf', [[0, $m[3], 1], [.4, $m[2], 1], [.7, $m[1], 1], [1, $m[0], 1]]);
+    $k->surface = 'leather';
+    $k->image('leather');
+    $hi = $silver ? '#eef1f4' : '#f8dd93';
     $blue = ['police' => '#12336e', 'fire' => '#8f1118', 'rescue' => '#a04208', 'justice' => '#4d1220', 'medical' => '#0b4f9c', 'government' => '#1f4a3e', 'law' => '#183a33'][$kind] ?? '#12336e';
-    $k->def("<filter id=\"{$k->uid}sh\" x=\"-.3\" y=\"-.3\" width=\"1.6\" height=\"1.6\"><feDropShadow dx=\".5\" dy=\".9\" stdDeviation=\".9\" flood-color=\"#000\" flood-opacity=\".85\"/></filter>");
-    $rays = '';
-    for ($i = 0; $i < 72; $i++) {
-        $rays .= '<path d="M0 0L.42 -21L-.42 -21Z" transform="rotate(' . $i * 5 . ')"/>';
-    }
-    // Form je Behörde: siebenzackiger Stern (Polizei, Justiz), Malteserkreuz (Feuerwehr), Schild (übrige)
-    $shape = match ($kind) {
-        'fire' => 'M-6 -21Q0 -23.4 6 -21Q5 -11 11 -11.2L21 -6Q23.4 0 21 6Q11 5 11.2 11L6 21Q0 23.4 -6 21Q-5 11 -11 11.2L-21 6Q-23.4 0 -21 -6Q-11 -5 -11.2 -11Z',
-        'police', 'justice' => IdCard::star(0, 0, 22.4, 12.6, 7),
-        default => 'M0 -23Q5 -18.4 14.6 -19.4Q18.6 -8 16.6 3Q14 16.4 0 23Q-14 16.4 -16.6 3Q-18.6 -8 -14.6 -19.4Q-5 -18.4 0 -23Z',
-    };
-    $id = $k->uid . 'cl';
-    $k->def("<clipPath id=\"$id\"><path d=\"$shape\"/></clipPath>");
-    $k->raw("<g transform=\"translate(42.8 27)\"><g filter=\"url(#{$k->uid}sh)\"><path d=\"$shape\" fill=\"$met\" stroke=\"{$m[4]}\" stroke-width=\".35\" stroke-linejoin=\"round\"/></g><g clip-path=\"url(#$id)\" fill=\"{$m[4]}\" opacity=\".22\">$rays</g><path d=\"$shape\" fill=\"none\" stroke=\"{$m[0]}\" stroke-width=\".3\" transform=\"scale(.95)\" opacity=\".85\"/>");
-    if (in_array($kind, ['police', 'justice'], true)) {
-        for ($i = 0; $i < 7; $i++) {
-            $k->raw('<circle cx="' . round(21.6 * sin($i * 2 * M_PI / 7), 2) . '" cy="' . round(-21.6 * cos($i * 2 * M_PI / 7), 2) . "\" r=\"1.35\" fill=\"$met2\" stroke=\"{$m[4]}\" stroke-width=\".18\"/>");
-        }
-    }
-    $k->raw("<circle r=\"12.6\" fill=\"$met2\" stroke=\"{$m[4]}\" stroke-width=\".25\"/><circle r=\"11.9\" fill=\"$blue\"/><circle r=\"7.7\" fill=\"$met\" stroke=\"{$m[4]}\" stroke-width=\".25\"/>");
-    $ring = $k->uid . 'rg';
-    $k->def("<path id=\"$ring\" d=\"M-9 0A9 9 0 1 1 9 0A9 9 0 1 1 -9 0\"/>");
-    $k->raw("<text font-family=\"Arial,sans-serif\" font-weight=\"700\" font-size=\"1.75\" fill=\"{$m[2]}\"><textPath href=\"#$ring\" textLength=\"55\" lengthAdjust=\"spacing\">" . e(mb_strtoupper(mb_strimwidth($c['org'], 0, 34)) . ' ★ ') . '</textPath></text></g>');
-    $k->seal(42.8, 27, 6.8, $m[4], .9, mb_strtoupper(dt('Staat San Andreas')) . ' ★ ');
-    // Schriftbänder: Dienstgrad oben, Nummer unten
-    $band = fn(float $y, float $w) => "<path d=\"M" . (42.8 - $w) . " $y q$w -2.6 " . 2 * $w . " 0 v4.6 q-$w -2.6 -" . 2 * $w . " 0z\" fill=\"$met\" stroke=\"{$m[4]}\" stroke-width=\".3\"/><path d=\"M" . (42.8 - $w + .6) . ' ' . ($y + .5) . " q" . ($w - .6) . " -2.4 " . (2 * $w - 1.2) . " 0 v3.4 q-" . ($w - .6) . " -2.4 -" . (2 * $w - 1.2) . " 0z\" fill=\"$blue\"/>";
-    $k->raw("<g filter=\"url(#{$k->uid}sh)\">" . $band(8.8, 15) . $band(41.4, 11) . '</g>');
-    $k->text(42.8, 11.1, mb_strtoupper($rank), 2.5, ['a' => 'middle', 'b' => 1, 'c' => $m[2], 'w' => 26])->text(42.8, 43.9, $badge ?: '—', 3, ['a' => 'middle', 'b' => 1, 'c' => $m[2], 'w' => 19]);
-    $k->text(4.6, 50, mb_strtoupper((string) org('org_short')), 1.7, ['c' => '#8a765c', 'b' => 1, 'ls' => .4]);
+    // Form je Behörde: siebenzackiger Stern (Polizei, Justiz), Florianskreuz (Feuerwehr), Schild (übrige); Emaille liegt unter dem Metallbild
+    $shape = ['police' => 'star', 'justice' => 'star', 'fire' => 'cross'][$kind] ?? 'shield';
+    $band = fn(float $y, float $w) => '<path d="M' . (42.8 - $w + .4) . ' ' . ($y + .4) . ' q' . ($w - .4) . ' -2.5 ' . (2 * $w - .8) . ' 0 v3.8 q-' . ($w - .4) . ' -2.5 -' . (2 * $w - .8) . " 0z\" fill=\"$blue\"/>";
+    $k->raw("<circle cx=\"42.8\" cy=\"27\" r=\"11.9\" fill=\"$blue\"/>" . $band(8.8, 15) . $band(41.4, 11))->image("badge_{$shape}_" . ($silver ? 'silver' : 'gold'), 16.8, 1, 52, 52);
+    $k->ring(42.8, 27, 9, mb_strtoupper(mb_strimwidth($c['org'], 0, 34)) . ' ★ ', 2.05, $hi);
+    $k->arc(42.8, 8.8, 15, mb_strtoupper($rank), 2.5, $hi)->arc(42.8, 41.4, 11, $badge ?: '—', 3, $hi);
     // ------------------------------------------------ hinten: Ausweis hinter Klarsichtfolie
     $b = new IdCard(85.6, 54, $c['seed'] . 'b');
-    $leather($b);
-    $b->rect(5.4, 5.4, 74.8, 43.2, $b->gradient('pp', [[0, '#fdfbf4', 1], [1, '#e9e4d4', 1]]), 1);
-    $b->def("<clipPath id=\"{$b->uid}w\"><rect x=\"5.4\" y=\"5.4\" width=\"74.8\" height=\"43.2\" rx=\"1\"/></clipPath>")->raw("<g clip-path=\"url(#{$b->uid}w)\">")->waves($blue, '#b08a3e', .24)->rosette(56, 30, 15, $blue, .24, 34)->raw('</g>');
-    $b->rect(5.4, 5.4, 74.8, 7.6, $blue, 1)->text(42.8, 10.3, mb_strtoupper($c['org']), 2.9, ['a' => 'middle', 'b' => 1, 'c' => '#fff', 'w' => 70]);
+    $b->surface = 'leather';
+    $b->image('leather')->rect(4.9, 4.9, 75.8, 44.2, '#000', 1.4, 'opacity=".55"')->rect(5.4, 5.4, 74.8, 43.2, $b->gradient('pp', [[0, '#fdfbf4', 1], [1, '#e6e0cd', 1]]), 1);
+    $b->image('lines_dark', 5.4, 5.4, 74.8, 43.2, 'opacity:.3');
+    $b->rect(5.4, 5.4, 74.8, 7.6, $blue, 1)->text(42.8, 10.3, mb_strtoupper($c['org']), 3.1, ['f' => 'title', 'a' => 'middle', 'c' => '#f4ead0', 'w' => 70]);
     $b->photo(8, 15.4, 17, 21.6, $c['photo'], $c['initials']);
     $b->text(28, 18, dt('Hiermit wird bestätigt, dass'), 1.5, ['c' => '#444'])->text(28, 21.8, $c['name'], 3.4, ['b' => 1, 'w' => 49, 'f' => 'serif'])->text(28, 24.6, dt('im Dienst dieser Behörde steht als'), 1.5, ['c' => '#444'])->text(28, 28, $rank, 2.8, ['b' => 1, 'c' => $blue, 'w' => 34]);
     $b->field(28, 31, '', dt('Dienst-Nr.'), $badge ?: '—', ['s' => 2.6, 'c' => '#b01722', 'w' => 15])->field(45, 31, '', dt('Gültig bis'), $c['until'], ['s' => 2.2, 'w' => 17]);
     $b->issuer($c['u'], 28, 35.6, 20, 6)->raw('<path d="M28 42H52" stroke="#333" stroke-width=".12"/>')->text(28, 43.6, dt('Ausstellende Stelle') . ' · ' . user_display($c['u']), 1.2, ['w' => 32])->holder(8, 38.4, 17, $c['name'], 3.4)->text(8, 43.6, dt('Unterschrift Inhaber/in'), 1.05, ['c' => '#444']);
     $b->qr($c['doc'], 65.6, 32.4, 11.4)->text(71.3, 46, $c['code'], 1.4, ['a' => 'middle', 'f' => 'mono', 'b' => 1])->text(8, 46.8, $c['number'], 1.3, ['f' => 'mono', 'c' => '#444'])->stamp($c['doc'], 71, 22.6, 6.6);
-    $b->raw('<path d="M5.4 5.4H40L22 48.6H5.4Z" fill="#fff" opacity=".1"/>');
+    // Klarsichtfolie: Glanz, Fensterkante mit Schatten
+    $g = $b->gradient('pl', [[0, '#ffffff', .34], [.22, '#ffffff', .08], [.36, '#ffffff', .26], [.44, '#ffffff', .02], [.8, '#ffffff', .05], [1, '#ffffff', .16]]);
+    $b->rect(5.4, 5.4, 74.8, 43.2, $g, 1)->raw('<rect x="5.4" y="5.4" width="74.8" height="43.2" rx="1" fill="none" stroke="#000" stroke-opacity=".45" stroke-width=".5"/><path d="M5.9 48.2V6.4Q5.9 5.9 6.4 5.9H79.6" fill="none" stroke="#000" stroke-opacity=".28" stroke-width=".7"/><path d="M6.2 48.3H79.2Q79.9 48.3 79.9 47.6V6.6" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".2"/>');
     return [$k, $b];
 }
