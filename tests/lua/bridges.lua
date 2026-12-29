@@ -97,16 +97,28 @@ exportsTbl.ox_inventory.Items = function(_, item) return { label = item } end
 exportsTbl.ox_inventory.Search = function(_, s, how) if how == 'count' then return 5 end local o = {}; for _, t in ipairs(docs) do o[#o+1] = { metadata = { sams_token = t } } end return o end
 GameConfig.forgery = { enabled = true, sites = { { id = 1, x = 1, y = 0, z = 0 } }, levels = { { key = 'easy', name = 'E', materials = {}, original = false, originals = 0 }, { key = 'extreme', name = 'A', materials = { { item = 'forgery_card', count = 1 } }, original = true, originals = 3 } } }
 apiResult = function(a, b) if a == 'forge_check' then return web2 end end
-local menu, begin = lib.cb['sams:forge:menu'], lib.cb['sams:forge:start']
-web2 = { ok = true, levels = { easy = { need = 0, have = 0 }, extreme = { need = 3, have = 2 } } }
-r = menu(2, 1); ok(r.ok and r.levels[1].originals == 0 and r.levels[2].originals == 3 and r.levels[2].originalsHave == 2 and #last('forge_check').originals == 2, 'Menü zeigt nötige und vorhandene Originale')
-web2 = { ok = false, error = 'zu wenig' }; ok(begin(2, 1, 'extreme').error == 'zu wenig' and last('forge_check').level == 'extreme', 'zu wenige Originale: gar nicht erst anfangen')
-web2 = nil; local before = count('forge_check'); ok(begin(2, 1, 'easy').ok and count('forge_check') == before, 'Stufe ohne Original fragt nicht nach'); lib.cb['sams:forge:abort'](2)
-web2 = { ok = true, levels = {} }; ok(begin(2, 1, 'extreme').ok, 'genug Originale: Arbeit beginnt'); lib.cb['sams:forge:abort'](2)
-docs = {}; ok(begin(2, 1, 'extreme').error == 'forgeOriginal', 'ohne Dokumente im Inventar'); docs = { 'a' }
-apiResult = function(a) if a == 'forge_check' then return { error = 'Unbekannte Aktion' } end end
-GameConfig.forgery.levels[2].originals = nil; r = menu(2, 1); ok(r.levels[2].originals == 1 and r.levels[2].originalsHave == nil and begin(2, 1, 'extreme').ok, 'älteres Websystem ohne Anzahl: ein Original wie bisher'); lib.cb['sams:forge:abort'](2)
-GameConfig.forgery = nil; apiResult = nil
+local menu, begin, leave, collect = lib.cb['sams:forge:menu'], lib.cb['sams:forge:start'], lib.cb['sams:forge:cancel'], lib.cb['sams:forge:collect']
+local bag = { forgery_card = 5 }; exportsTbl.ox_inventory.RemoveItem = function(_, _, i, c) bag[i] = (bag[i] or 0) - c return bag[i] >= 0 end
+local addItem = exportsTbl.ox_inventory.AddItem; exportsTbl.ox_inventory.AddItem = function(x, p, i, c, m) if i == 'forgery_card' then bag[i] = bag[i] + c return true end return addItem(x, p, i, c, m) end
+web2 = { ok = true, levels = { easy = { need = 0, have = 0 }, extreme = { need = 3, have = 2 } }, skill = { rank = 1, name = 'Lehrling' } }
+ok(menu(2, 1).error == Config.Text.forgeOldWeb, 'altes Websystem ohne Werkbank: klare Meldung'); GameConfig.forgery.bench = true; GameConfig.forgery.levels[2].cooldown = 10
+r = menu(2, 1); ok(r.ok and r.levels[1].originals == 0 and r.levels[2].originals == 3 and r.levels[2].originalsHave == 2 and #last('forge_check').originals == 2 and r.skill.name == 'Lehrling' and last('forge_check').character == 'char1:2', 'Menü zeigt Originale und Erfahrung')
+local webStart, webState = { ok = false, error = 'zu wenig' }, { ok = true, status = 'session', begun = false }
+apiResult = function(a) if a == 'forge_check' then return web2 end if a == 'forge_start' then return webStart end if a == 'forge_cancel' then return webState end if a == 'forge_result' then return { ok = true, metadata = { label = 'L' }, info = { id = 9 } } end end
+ok(begin(2, 1, 'extreme', 'Grove').error == 'zu wenig' and bag.forgery_card == 5, 'Websystem lehnt ab: Material kommt zurück')
+webStart = { ok = true, session = 'S2', url = 'U', origin = 'O' }
+r = begin(2, 1, 'extreme', 'Grove'); ok(r.ok and bag.forgery_card == 4 and last('forge_start').bench == true and last('forge_start').character == 'char1:2', 'Arbeit beginnt, Material liegt auf dem Tisch')
+ok(menu(2, 1).error ~= nil, 'Abklingzeit läuft ab Beginn'); r = leave(2); ok(r.refunded and bag.forgery_card == 5 and menu(2, 1).ok, 'vor dem ersten Handgriff aufgehört: Material zurück, keine Abklingzeit')
+local alarms, failed = 0, nil; AddEventHandler('sams:forgeryAlert', function(_, _, street) if street == 'Hinterhof' then alarms = alarms + 1 end end); AddEventHandler('sams:forgeryFailed', function(_, why) failed = why end)
+GameConfig.forgery.levels[2].alert = 100; GameConfig.forgery.levels[2].cooldown = 0
+begin(2, 1, 'extreme', 'Hinterhof'); ok(alarms == 0, 'Alarm nicht sofort'); pump(); ok(alarms == 1, 'Alarm während der Arbeit')
+webState = { ok = true, status = 'session', begun = true }; r = leave(2); ok(not r.refunded and bag.forgery_card == 4 and failed == 'cancelled' and alarms == 1, 'mittendrin aufgegeben: Material weg, kein zweiter Alarm')
+begin(2, 1, 'extreme', 'Hinterhof'); webState = { ok = true, status = 'failed', begun = true }; r = leave(2); ok(r.failed and failed == 'failed' and alarms == 2, 'misslungen: Alarm spätestens am Ende')
+begin(2, 1, 'extreme', 'x'); webState = { ok = true, status = 'done', begun = true }; room = false; ok(leave(2).done and collect(2).error == 'noSpace' and menu(2, 1).ready, 'kein Platz: Blatt bleibt liegen'); room = true
+ok(collect(2).ok and collect(2).error, 'Blatt abholen, nur einmal')
+callResult = function(n) if n == 'forgery_session' then return { ok = true, session = 'S', url = 'U', origin = 'O', types = {} } end end
+my.OpenForgery(2, { type = 'schreiben', bench = true }); ok(calls[#calls][2].bench == true and calls[#calls][2].character == 'char1:2', 'OpenForgery mit Werkbank'); my.GetForgerySkill(2); ok(calls[#calls][1] == 'forgery_skill', 'Erfahrung abfragen')
+callResult = nil; GameConfig.forgery = nil; apiResult = nil
 -- Systemeinbruch
 local stock, web = { hack_usb = 1, hack_decoder = 1 }, { open = true, alarm = 0 }
 hp = { [2] = 200 }; function GetEntityHealth(p) return hp[p] or 200 end

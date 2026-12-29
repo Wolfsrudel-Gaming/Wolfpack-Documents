@@ -1,13 +1,15 @@
 --[[
     Wolfpack Documents Tablet – Fälscherwerkstatt (optional, im Websystem unter Administration → Fälschungen einzuschalten).
-    Zuerst wählt man die Schwierigkeitsstufe (ein Brief ist leichter als ein Ausweis); welche Dokumente zu welcher Stufe
-    gehören und wie hoch ihre Hürden sind, steht im Websystem. Serverseitig geprüft: Werkstatt in Reichweite,
-    Verbrauchsmaterial, echtes Original als Vorlage, Mindest-Arbeitszeit, Abklingzeit je Spieler, Alarm-Risiko.
-    Die Qualität ergibt sich aus den bestandenen Geschicklichkeitsprüfungen. Das gedruckte Blatt ist ein normales Dokument-Item – nur der Prüfcode existiert nicht.
+    Zuerst wählt man die Schwierigkeitsstufe (ein Brief ist leichter als ein Ausweis), füllt das Dokument am Rechner aus und
+    stellt es an der Werkbank von Hand her (Farbe mischen, Platten ausrichten, schneiden, stempeln, Unterschrift nachziehen …).
+    Die Werkbank ist eine Seite des Websystems; dort werden die Handgriffe bewertet und die Erfahrung der Spielfigur geführt.
+    Hier geprüft: Werkstatt in Reichweite, Verbrauchsmaterial, Abklingzeit je Spieler, Alarm-Risiko.
+    Das fertige Blatt ist ein normales Dokument-Item – nur der Prüfcode existiert nicht.
 ]]
 
-local running = {} ---@type table<number, { site: number, level: table, started: number, originals: string[] }>
-local sessions = {} ---@type table<number, string>
+---@class ForgeJob { session: string, site?: table, materials?: table, street?: string, alarm?: boolean, ready?: boolean }
+local running = {} ---@type table<number, boolean> Anfrage an das Websystem läuft gerade
+local jobs = {} ---@type table<number, ForgeJob>
 local cooldown = {} ---@type table<string, number>
 
 local function license(src)
@@ -63,29 +65,43 @@ local function originalsOf(src)
     return out
 end
 
---- Wie viele verschiedene echte Originale verlangt die Stufe? (Websystem vor 1.48 kennt nur ja/nein)
-local function originalsNeeded(l)
-    return tonumber(l.originals) or (l.original and 1 or 0)
+--- Kennung der Spielfigur: Die Erfahrung gehört zur Figur, nicht zum Spieler.
+local function character(src)
+    local me = SamsPlayerData and SamsPlayerData(src)
+    return me and me.citizen_id or ''
 end
 
---- Werkstatt in Reichweite, niemand schon dran, Abklingzeit vorbei?
+local function giveBack(src, materials)
+    for _, m in ipairs(materials or {}) do exports.ox_inventory:AddItem(src, m.item, m.count) end
+end
+
+--- Anonymer Hinweis an die Polizei, höchstens einmal je Arbeit.
+local function raiseAlarm(src, job)
+    if not job.alarm then return end
+    job.alarm = false
+    CreateThread(function() Api.post('forge_alert', { street = job.street }) end)
+    TriggerEvent('sams:forgeryAlert', src, vector3(job.site.x, job.site.y, job.site.z), job.street) -- für eigene Dispatch-Skripte
+end
+
+--- Werkstatt in Reichweite, Websystem aktuell, Abklingzeit vorbei?
 local function siteProblem(src, siteId)
     local s = cfg().enabled and findSite(tonumber(siteId)) or nil
     if not s or not near(src, s) then return Config.Text.forgeNothing end
+    if not cfg().bench then return Config.Text.forgeOldWeb or 'Das Websystem ist zu alt für die Werkbank (nötig: 1.49).' end
     if running[src] then return Config.Text.forgeBusy end
     local lic = license(src)
     if cooldown[lic] and os.time() < cooldown[lic] then
         return Config.Text.forgeCooldown:format(math.ceil((cooldown[lic] - os.time()) / 60))
     end
+    return nil, s
 end
 
--- Auswahl am Rechner: Stufen mit Material (und was davon im Inventar ist)
+-- Auswahl am Rechner: Stufen mit Material und Originalen (und was davon im Inventar ist), dazu die eigene Erfahrung
 lib.callback.register('sams:forge:menu', function(src, siteId)
+    if jobs[src] and jobs[src].ready then return { ready = true } end
     local problem = siteProblem(src, siteId)
     if problem then return { error = problem } end
-    local needed = false
-    for _, l in ipairs(cfg().levels or {}) do needed = needed or originalsNeeded(l) > 0 end
-    local check = needed and Api.post('forge_check', { originals = originalsOf(src) }) or nil
+    local check = Api.post('forge_check', { originals = originalsOf(src), license = license(src), character = character(src) })
     local out = {}
     for _, l in ipairs(cfg().levels or {}) do
         local genuine = check and check.ok and check.levels and check.levels[l.key]
@@ -93,15 +109,16 @@ lib.callback.register('sams:forge:menu', function(src, siteId)
         for _, m in ipairs(l.materials or {}) do
             materials[#materials + 1] = { label = itemLabel(m.item), count = m.count, have = exports.ox_inventory:Search(src, 'count', m.item) or 0 }
         end
-        out[#out + 1] = { key = l.key, name = l.name, hint = l.hint, materials = materials, original = l.original,
-            originals = originalsNeeded(l), originalsHave = genuine and genuine.have or nil, duration = l.duration, checks = l.checks, difficulty = l.difficulty }
+        out[#out + 1] = { key = l.key, name = l.name, hint = l.hint, materials = materials, originals = l.originals or 0, originalsHave = genuine and genuine.have or nil,
+            duration = l.duration, checks = l.checks, difficulty = l.difficulty, rank = l.rank, rankName = l.rankName }
     end
     if #out == 0 then return { error = Config.Text.forgeNothing } end
-    return { ok = true, levels = out }
+    return { ok = true, levels = out, skill = check and check.skill or nil }
 end)
 
-lib.callback.register('sams:forge:start', function(src, siteId, levelKey)
-    local problem = siteProblem(src, siteId)
+-- Arbeit beginnen: Material kommt auf den Tisch, das Websystem prüft die Originale und öffnet Rechner und Werkbank
+lib.callback.register('sams:forge:start', function(src, siteId, levelKey, street)
+    local problem, site = siteProblem(src, siteId)
     if problem then return { error = problem } end
     local l = findLevel(levelKey)
     if not l then return { error = Config.Text.forgeNothing } end
@@ -110,67 +127,73 @@ lib.callback.register('sams:forge:start', function(src, siteId, levelKey)
             return { error = Config.Text.forgeMaterial:format(m.count, itemLabel(m.item)) }
         end
     end
-    local originals = originalsOf(src)
-    if originalsNeeded(l) > 0 then
-        if #originals == 0 then return { error = Config.Text.forgeOriginal } end
-        -- Vor der Arbeit fragen, ob genug echte dabei sind – danach wäre das Material umsonst weg
-        local check = Api.post('forge_check', { level = l.key, originals = originals })
-        if check and check.ok == false then return { error = check.error or Config.Text.forgeOriginal } end
-        if running[src] then return { error = Config.Text.forgeBusy } end
-    end
-    running[src] = { site = tonumber(siteId), level = l, started = os.time(), originals = originals }
-    return { ok = true, duration = l.duration or 60, checks = l.checks or 4, difficulty = l.difficulty or 'medium' }
-end)
-
-lib.callback.register('sams:forge:abort', function(src)
-    running[src] = nil
-    return true
-end)
-
-lib.callback.register('sams:forge:finish', function(src, siteId, passed, street)
-    local r = running[src]
-    running[src] = nil
-    local s = cfg().enabled and findSite(tonumber(siteId)) or nil
-    if not r or not s or r.site ~= s.id or not near(src, s) then return { error = Config.Text.forgeNothing } end
-    local c = r.level
-    if os.time() - r.started < math.floor((c.duration or 60) * 0.8) then return { error = Config.Text.forgeNothing } end
-    -- Material ist verbraucht – auch wenn der Druck misslingt
-    for _, m in ipairs(c.materials or {}) do
+    running[src] = true
+    local taken = {}
+    for _, m in ipairs(l.materials or {}) do
         if not exports.ox_inventory:RemoveItem(src, m.item, m.count) then
+            running[src] = nil
+            giveBack(src, taken)
             return { error = Config.Text.forgeMaterial:format(m.count, itemLabel(m.item)) }
         end
+        taken[#taken + 1] = m
     end
-    cooldown[license(src)] = os.time() + (c.cooldown or 0) * 60
-    if (c.alert or 0) > 0 and math.random(100) <= c.alert then
-        local streetName = type(street) == 'string' and street:sub(1, 80) or ''
-        CreateThread(function() Api.post('forge_alert', { street = streetName }) end)
-        TriggerEvent('sams:forgeryAlert', src, vector3(s.x, s.y, s.z), streetName) -- für eigene Dispatch-Skripte
+    local data = Api.post('forge_start', { site_id = site.id, level = l.key, bench = true, originals = originalsOf(src), license = license(src), character = character(src), player = GetPlayerName(src) })
+    running[src] = nil
+    if not data or not data.ok then
+        giveBack(src, taken)
+        return { error = data and data.error or Config.Text.offline }
     end
-    local checks = math.max(1, c.checks or 4)
-    passed = math.max(0, math.min(checks, math.floor(tonumber(passed) or 0)))
-    if passed == 0 then return { error = Config.Text.forgeFailed } end
-    local quality = math.max(1, math.min(100, math.floor(passed / checks * 100) + math.random(-8, 4)))
-    local data = Api.post('forge_start', { site_id = s.id, level = c.key, quality = quality, originals = r.originals, license = license(src), player = GetPlayerName(src) })
-    if not data or not data.ok then return { error = data and data.error or Config.Text.offline } end
-    sessions[src] = data.session
+    cooldown[license(src)] = os.time() + (l.cooldown or 0) * 60
+    local job = { session = data.session, site = site, materials = taken, street = type(street) == 'string' and street:sub(1, 80) or '', alarm = math.random(100) <= (l.alert or 0) }
+    jobs[src] = job
+    -- Der Hinweis kommt mitten in der Arbeit, spätestens am Ende
+    if job.alarm then
+        SetTimeout(math.random(30, math.max(60, l.duration or 60)) * 1000, function()
+            if jobs[src] == job then raiseAlarm(src, job) end
+        end)
+    end
     return { ok = true, url = data.url, origin = data.origin }
 end)
 
+-- Werkbank verlassen, ohne ein Blatt mitzunehmen: misslungen, aufgegeben oder gestört. Unberührtes Material kommt zurück
+lib.callback.register('sams:forge:cancel', function(src)
+    local job = jobs[src]
+    if not job then return {} end
+    local r = Api.post('forge_cancel', { session = job.session, license = license(src) }) or {}
+    if r.status == 'done' then return { done = true } end
+    jobs[src] = nil
+    if r.ok and r.status == 'session' and not r.begun then
+        giveBack(src, job.materials)
+        if job.site then cooldown[license(src)] = nil end
+        return { refunded = job.materials ~= nil and #job.materials > 0 }
+    end
+    raiseAlarm(src, job)
+    TriggerEvent('sams:forgeryFailed', src, r.status == 'failed' and 'failed' or 'cancelled')
+    return { failed = r.status == 'failed' }
+end)
+
 lib.callback.register('sams:forge:collect', function(src)
-    local session = sessions[src]
-    if not session then return { error = Config.Text.forgeNothing } end
-    if not exports.ox_inventory:CanCarryItem(src, Config.DocumentItem, 1) then return { error = Config.Text.noSpace } end
-    local data = Api.post('forge_result', { session = session, license = license(src) })
+    local job = jobs[src]
+    if not job then return { error = Config.Text.forgeNothing } end
+    if not exports.ox_inventory:CanCarryItem(src, Config.DocumentItem, 1) then
+        job.ready = true -- bleibt an der Werkstatt liegen
+        return { error = Config.Text.noSpace }
+    end
+    local data = Api.post('forge_result', { session = job.session, license = license(src) })
     if not data or not data.ok then return { error = data and data.error or Config.Text.offline } end
-    sessions[src] = nil
-    if not exports.ox_inventory:AddItem(src, Config.DocumentItem, 1, data.metadata) then return { error = Config.Text.noSpace } end
+    if not exports.ox_inventory:AddItem(src, Config.DocumentItem, 1, data.metadata) then
+        job.ready = true
+        return { error = Config.Text.noSpace }
+    end
+    jobs[src] = nil
+    raiseAlarm(src, job)
     TriggerEvent('sams:forgeryCreated', src, data.info)
     return { ok = true, label = data.metadata.label }
 end)
 
 AddEventHandler('playerDropped', function()
     running[source] = nil
-    sessions[source] = nil
+    jobs[source] = nil
 end)
 
 -- ------------------------------------ Andockstelle für fremde Crime-Skripte --
@@ -219,18 +242,27 @@ exports('CreateForgery', function(src, data)
 end)
 
 --- Fälscherrechner bei einem Spieler öffnen; er füllt selbst aus und bekommt danach das Blatt.
---- opts = { types? | type? | level?, quality?, original? }
+--- opts = { types? | type? | level?, quality?, original?, bench? } – mit bench = true stellt er das Blatt an der Werkbank selbst her,
+--- dann zählt seine Arbeit statt quality und es gibt Erfahrung. Misslingt sie oder bricht er ab: Ereignis sams:forgeryFailed(src, grund).
 exports('OpenForgery', function(src, opts)
     local target = player(src)
     if not target then return { ok = false, error = 'Spieler nicht gefunden' } end
     if running[target] then return { ok = false, error = Config.Text.forgeBusy } end
     opts = type(opts) == 'table' and opts or {}
     local r = SamsCall('forgery_session', { types = opts.types, type = opts.type, level = opts.level, quality = opts.quality,
-        originals = opts.original and originalsOf(target) or nil, license = license(target), player = GetPlayerName(target) })
+        originals = (opts.original or opts.bench) and originalsOf(target) or nil, license = license(target), player = GetPlayerName(target),
+        bench = opts.bench == true or nil, character = opts.bench and character(target) or nil })
     if not r.ok then return r end
-    sessions[target] = r.session
+    jobs[target] = { session = r.session }
     TriggerClientEvent('sams:forge:open', target, r.url, r.origin)
     return { ok = true, types = r.types }
+end)
+
+--- Fälscher-Erfahrung einer Spielfigur: { ok, skill = { rank = 0–5, name, points, next, made, good, failed, best } }
+exports('GetForgerySkill', function(src)
+    local target = player(src)
+    if not target then return { ok = false, error = 'Spieler nicht gefunden' } end
+    return SamsCall('forgery_skill', { license = license(target), character = character(target) })
 end)
 
 --- Anonymer Hinweis an die Polizei wie bei einer Werkstatt (Glocke im Websystem, Pug MDT falls angebunden).

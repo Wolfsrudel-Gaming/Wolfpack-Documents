@@ -1,7 +1,7 @@
 <?php
 /**
  * Fälscherrechner (im Spiel an einer geheimen Werkstatt): Vorlage einer Behörde wählen, Felder ausfüllen,
- * Vorschau, „Drucken“. Zugang nur über den einmaligen Sitzungsschlüssel aus der Resource (20 Minuten gültig).
+ * Vorschau, dann ab an die Werkbank (bench.php). Ohne Werkbank (alte Resource, fremde Skripte) „Drucken“. Zugang nur über den einmaligen Sitzungsschlüssel aus der Resource (20 Minuten gültig).
  * Es werden keine echten Daten angezeigt – nur leere Vorlagen der Behörden.
  */
 declare(strict_types=1);
@@ -13,6 +13,12 @@ $open = $f && $f['status'] === 'session' && $f['expires_at'] >= now();
 if (!$f || (!$open && $f['status'] !== 'done')) {
     http_response_code(404);
     exit('<!doctype html><meta charset="utf-8"><body style="font-family:monospace;background:#0b0f0b;color:#7f7;padding:2rem">KEINE VERBINDUNG.</body>');
+}
+$work = $f['work'] !== null ? (json_decode((string) $f['work'], true) ?: []) : null;
+$bench = $work !== null;
+if ($open && !empty($work['steps'])) {
+    header('Location: bench.php?s=' . $session); // Die Arbeit läuft schon, am Inhalt ändert sich nichts mehr
+    exit;
 }
 $allowed = json_decode((string) $f['allowed_types'], true) ?: [];
 $factions = array_values(array_filter(factions(), function ($fx) use ($allowed) {
@@ -36,6 +42,11 @@ $formFields = $type ? forgery_fields($type) : [];
 if ($open && is_post() && $type) {
     [$f, $errors] = forgery_fill($f, $fid, $typeKey, ['person' => $_POST['p'] ?? [], 'holder' => $_POST['h'] ?? [], 'issuer' => $_POST['i'] ?? [], 'fields' => $_POST['d'] ?? [], 'signature' => $_POST['sig'] ?? '']);
     if (post('action') === 'print' && !$errors) {
+        if ($bench) {
+            forgery_bench_begin($f);
+            header('Location: bench.php?s=' . $session);
+            exit;
+        }
         $f = forgery_finish($f);
         $done = true;
     }
@@ -74,7 +85,7 @@ $hs = is_array($d['_employee'] ?? null) ? $d['_employee'] : [];
 </style>
 </head>
 <body>
-<div class="forge-top"><b>root@print-srv</b><span>~/vorlagen</span><span class="q">Toner <?= str_repeat('▮', max(1, (int) round($f['quality'] / 20))) . str_repeat('▯', 5 - max(1, (int) round($f['quality'] / 20))) ?></span>
+<div class="forge-top"><b>root@print-srv</b><span>~/vorlagen</span><span class="q"><?php if ($bench): ?><?= forgery_experience_on() ? 'Erfahrung: ' . e(FORGERY_RANKS[isset($work['test']) ? (int) $work['test'] : forgery_skill((string) $f['skill_key'])['rank']][0]) : '' ?><?php else: ?>Toner <?= str_repeat('▮', max(1, (int) round($f['quality'] / 20))) . str_repeat('▯', 5 - max(1, (int) round($f['quality'] / 20))) ?><?php endif; ?></span>
     <?php if (!$done): ?><button class="forge-btn" type="button" data-cancel>Abbrechen</button><?php endif; ?></div>
 <?php if ($done): ?>
     <div class="forge-done"><h1 class="typing">Druckauftrag gesendet</h1><p>Das Blatt kommt gleich aus dem Drucker.</p></div>
@@ -119,15 +130,16 @@ $hs = is_array($d['_employee'] ?? null) ? $d['_employee'] : [];
             <?php $def = ($fl['default'] ?? '') === 'today' ? date('Y-m-d') : ($fl['default'] ?? ''); ?>
             <div class="field"><?= render_field($fl, $d[$fl['name'] ?? ''] ?? $def) ?></div>
         <?php endforeach; ?>
+        <?php if ($bench): ?><p class="hint">Die Unterschrift ziehst du gleich an der Werkbank nach.</p><?php else: ?>
         <h3 class="form-heading">Unterschrift</h3>
-        <canvas id="sig-pad" width="600" height="160"></canvas><button type="button" class="forge-btn" id="sig-clear">Löschen</button>
-        <p style="margin-top:1rem"><button class="forge-btn" name="action" value="preview">Vorschau</button> <?php if ($saved): ?><button class="forge-btn go" name="action" value="print">Drucken</button><?php endif; ?></p>
-        <p class="hint">Gedruckt wird erst nach der Vorschau. Der Rechner ist <?= e(max(0, (int) round((strtotime($f['expires_at']) - time()) / 60))) ?> Minuten erreichbar.</p>
+        <canvas id="sig-pad" width="600" height="160"></canvas><button type="button" class="forge-btn" id="sig-clear">Löschen</button><?php endif; ?>
+        <p style="margin-top:1rem"><button class="forge-btn" name="action" value="preview">Vorschau</button> <?php if ($saved): ?><button class="forge-btn go" name="action" value="print"><?= $bench ? 'An die Werkbank' : 'Drucken' ?></button><?php endif; ?></p>
+        <p class="hint"><?= $bench ? 'Danach steht der Inhalt fest.' : 'Gedruckt wird erst nach der Vorschau.' ?> Der Rechner ist <?= e(max(0, (int) round((strtotime($f['expires_at']) - time()) / 60))) ?> Minuten erreichbar.</p>
     </form>
     <?php endif; ?>
 </section>
 <section class="forge-preview">
-    <?php if ($saved): ?><div class="<?= e(forgery_flaw_class((int) $f['quality'])) ?>"><?= render_document(forgery_doc($f), ['no_addenda' => true]) ?></div>
+    <?php if ($saved): ?><?= $bench ? render_document(forgery_doc($f), ['no_addenda' => true]) : forgery_wrap($f, render_document(forgery_doc($f), ['no_addenda' => true])) ?>
     <?php else: ?><p class="typing">Vorlage wählen und ausfüllen</p><?php endif; ?>
 </section>
 </div>

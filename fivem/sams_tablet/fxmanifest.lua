@@ -5,7 +5,7 @@ lua54 'yes'
 name 'sams_tablet'
 description 'Wolfpack Documents – Tablet, Drucker und Dokument-Items im Spiel'
 author 'Wolfpack Gaming'
-version '1.15.0'
+version '1.16.0'
 
 shared_scripts {
     '@ox_lib/init.lua',

@@ -24,6 +24,8 @@ if (is_post()) {
         save_setting('forgery_enabled', post('enabled') ? '1' : '0');
         save_setting('forgery_levels', json_encode($levels, JSON_UNESCAPED_UNICODE));
         save_setting('forgery_type_levels', json_encode($map ?: new stdClass()));
+        save_setting('forgery_experience', post('experience') ? '1' : '0');
+        save_setting('forgery_experience_pace', (string) max(10, min(500, (int) post('pace', '100'))));
         audit('forgery.settings', 'settings', 0, (post('enabled') ? 'Fälschungen an' : 'Fälschungen aus') . ', ' . count($map) . ' Dokumentarten fälschbar');
         flash('success', 'Gespeichert. Der Spielserver übernimmt es innerhalb weniger Minuten.');
     } elseif ($action === 'site') {
@@ -41,6 +43,21 @@ if (is_post()) {
             flash('success', 'Werkstatt angelegt.');
         }
         audit('forgery.site', 'forgery_site', (int) post('id'), $row['name']);
+    } elseif ($action === 'skill') {
+        $row = one('SELECT * FROM forgery_skills WHERE id = ?', [(int) post('id')]);
+        if ($row) {
+            $points = max(0, min(100000, (int) post('points')));
+            update('forgery_skills', (int) $row['id'], ['points' => $points, 'updated_at' => now()]);
+            audit('forgery.skill', 'forgery_skill', (int) $row['id'], $row['player'] . ': ' . $row['points'] . ' → ' . $points . ' Punkte');
+            flash('success', 'Erfahrung von ' . $row['player'] . ': ' . FORGERY_RANKS[forgery_rank($points)][0] . ' (' . $points . ' Punkte).');
+        }
+        redirect(url('forgery') . '#erfahrung');
+    } elseif ($action === 'try') {
+        $to = isset(document_types_all()[(string) post('type')]) ? forgery_try((string) post('type'), (int) post('rank')) : null;
+        if ($to) {
+            redirect($to);
+        }
+        flash('error', 'Für dieses Dokument gibt es gerade keine Behörde.');
     } elseif ($action === 'delete_site') {
         q('DELETE FROM forgery_sites WHERE id = ?', [(int) post('id')]);
         flash('success', 'Werkstatt entfernt.');
@@ -54,6 +71,7 @@ $sites = all('SELECT * FROM forgery_sites ORDER BY id');
 $edit = (int) ($_GET['edit'] ?? 0) ? one('SELECT * FROM forgery_sites WHERE id = ?', [(int) $_GET['edit']]) : null;
 $recent = all("SELECT f.*, s.name AS site, fa.name AS authority FROM forgeries f LEFT JOIN forgery_sites s ON s.id = f.site_id LEFT JOIN factions fa ON fa.id = f.faction_id
     WHERE f.status = 'done' ORDER BY f.id DESC LIMIT 50");
+$skills = all('SELECT * FROM forgery_skills ORDER BY points DESC, id LIMIT 200');
 $allTypes = document_types_all();
 uasort($allTypes, fn($a, $b) => strcmp($a['title'], $b['title']));
 // Dokumentarten nach Behörde gruppieren (eigene Vorlagen unter ihrer Fraktion)
@@ -72,7 +90,7 @@ foreach ($allTypes as $k => $t) {
 $levelBadge = ['easy' => 'green', 'medium' => 'blue', 'hard' => 'orange', 'extreme' => 'red'];
 
 ob_start(); ?>
-<div class="page-head"><div><h1>Fälschungen</h1><p class="muted">Kriminelle können an geheimen Fälscherwerkstätten im Spiel Dokumente nachmachen. Fälschungen sehen echt aus, ihr Prüfcode existiert aber nicht – die Echtheitsprüfung schlägt fehl. Schlechte Fälschungen haben zusätzlich sichtbare Mängel (z. B. fehlende Mikroschrift am unteren Rand, unscharfer Stempel, falsche Farben).</p></div></div>
+<div class="page-head"><div><h1>Fälschungen</h1><p class="muted">Kriminelle können an geheimen Fälscherwerkstätten im Spiel Dokumente nachmachen. Fälschungen sehen echt aus, ihr Prüfcode existiert aber nicht – die Echtheitsprüfung schlägt fehl. Was bei der Handarbeit schiefgeht, sieht man dem Blatt an.</p></div></div>
 <div class="grid-side wide-side reverse">
 <section class="forgery-main">
 <form method="post" id="forgery-form">
@@ -82,11 +100,14 @@ ob_start(); ?>
         <p><label class="choice"><input type="checkbox" name="enabled" value="1"<?= checked(forgery_enabled()) ?>> <strong>Fälschungen im Spiel erlauben</strong></label></p>
         <ol class="small forgery-steps">
             <li>Am Rechner einer Werkstatt die <strong>Stufe</strong> wählen. Material und die verlangte Zahl <strong>echter Originale</strong> müssen im Inventar sein.</li>
-            <li>Arbeitszeit mit <strong>Geschicklichkeitsprüfungen</strong>. Der Anteil bestandener Prüfungen ergibt die Qualität. Das Material ist danach weg, auch wenn der Druck misslingt.</li>
-            <li>Mit dem eingestellten Risiko bekommt die Polizei einen anonymen Hinweis. Danach gilt die Abklingzeit.</li>
-            <li>Dokument der gewählten Stufe ausfüllen und drucken.</li>
+            <li>Dokument ausfüllen, dann an die <strong>Werkbank</strong>: Das Blatt entsteht Handgriff für Handgriff mit der Maus. Das eigene Original liegt als Vorlage daneben.</li>
+            <li>Aus der Arbeit ergibt sich die Qualität. Liegt sie unter der Mindestqualität, ist das Stück unbrauchbar und das Material weg. Wer vor dem ersten Handgriff aufhört, bekommt es zurück.</li>
+            <li>Mit dem eingestellten Risiko bekommt die Polizei während der Arbeit einen anonymen Hinweis. Danach gilt die Abklingzeit.</li>
         </ol>
-        <p class="hint">Qualität ab 85 %: sieht echt aus. Darunter fehlt die Mikroschrift und der Stempel ist unscharf, unter 60 % stimmen Farben und Stempelposition nicht (bei Karten bleibt die Hologrammfolie stumpf), unter 35 % auch Schrift und Papier (keine Folie). Die Echtheitsprüfung des Codes schlägt immer fehl.</p>
+        <p class="hint">Ein schief gesetzter Stempel, ein falscher Farbton, eine unsaubere Schnittkante, Blasen unter der Hologrammfolie oder Brandflecken bleiben genau so auf dem Dokument sichtbar. Die Echtheitsprüfung des Codes schlägt immer fehl.</p>
+        <p><label class="choice"><input type="checkbox" name="experience" value="1"<?= checked(forgery_experience_on()) ?>> <strong>Erfahrung zählt</strong></label></p>
+        <p class="hint">Jede Fälschung bringt der Spielfigur Punkte, gute Arbeit und schwere Stufen am meisten. Wer unter der empfohlenen Erfahrung einer Stufe liegt, hat eine unruhigere Hand, weniger Spielraum und verliert Qualität. Ränge: <?= e(implode(', ', array_map(fn($r) => $r[0] . ' ab ' . $r[1], FORGERY_RANKS))) ?>.</p>
+        <p><label>Lerntempo in % (100 = normal, 200 = doppelt so schnell) <input type="number" name="pace" min="10" max="500" value="<?= (int) setting('forgery_experience_pace', '100') ?>" style="width:6rem"></label></p>
     </div>
     <div class="card">
         <h2>Schwierigkeitsstufen</h2>
@@ -105,9 +126,16 @@ ob_start(); ?>
         $row('Beschreibung', '', $text('hint', 120));
         $row('Material', 'Item:Anzahl, mit Komma getrennt', fn($k, $l) => '<textarea name="lv[' . $k . '][materials]" rows="3" aria-label="' . e($l['name']) . '">' . e(str_replace(', ', ",\n", $l['materials'])) . '</textarea>');
         $row('Echte Originale', 'so viele als Vorlage im Inventar (0 = keins)', $num('original', 0, FORGERY_MAX_ORIGINALS));
-        $row('Arbeitszeit', 'Sekunden', $num('duration', 10, 900));
-        $row('Prüfungen', 'Anzahl Geschicklichkeitsprüfungen', $num('checks', 1, 15));
-        $row('Prüfungen sind', '', function ($k, $l) {
+        $row('Handgriffe', '1 bis ' . FORGERY_MAX_STEPS, $num('checks', 1, FORGERY_MAX_STEPS));
+        $row('Empfohlene Erfahrung', 'darunter wird es deutlich schwerer', function ($k, $l) {
+            $o = '';
+            foreach (FORGERY_RANKS as $i => [$n]) {
+                $o .= '<option value="' . $i . '"' . selected($i, $l['rank']) . '>' . e($n) . '</option>';
+            }
+            return '<select name="lv[' . $k . '][rank]" aria-label="' . e($l['name']) . '">' . $o . '</select>';
+        });
+        $row('Mindest-Arbeitszeit', 'Sekunden, vorher ist die Farbe nicht trocken', $num('duration', 10, 900));
+        $row('Handarbeit ist', 'wie genau man treffen muss', function ($k, $l) {
             $o = '';
             foreach (FORGERY_DIFFICULTIES as $dk => $dl) {
                 $o .= '<option value="' . $dk . '"' . selected($dk, $l['difficulty']) . '>' . e($dl) . '</option>';
@@ -120,6 +148,8 @@ ob_start(); ?>
         $row('Misslingt unter', '% Qualität (0 = nie)', $num('min_quality', 0, 90));
         ?>
         </tbody></table></div>
+        <?php $stepLine = fn(string $kind) => implode(' → ', array_map(fn($k) => $kind === 'card' && FORGERY_STEPS[$k][1] !== '' ? FORGERY_STEPS[$k][1] : FORGERY_STEPS[$k][0], array_slice(FORGERY_STEP_ORDER[$kind], 0, FORGERY_MAX_STEPS))); ?>
+        <p class="hint">Handgriffe kommen in dieser Reihenfolge dazu. Schreiben: <?= e($stepLine('sheet')) ?>. Karten: <?= e($stepLine('card')) ?>. Was es auf einem Dokument nicht gibt (etwa ein Stempelfeld), entfällt.</p>
         <p class="hint">Echte Originale: Es zählen nur verschiedene echte Dokumente genau der Art, die nachgemacht wird. Steht hier 3, braucht man für einen Personalausweis drei verschiedene echte Personalausweise. Mehrere Ausdrucke desselben Dokuments zählen einmal, Fälschungen gar nicht. Die Originale werden nicht verbraucht.</p>
     </div>
     <div class="card">
@@ -133,6 +163,15 @@ ob_start(); ?>
         <div class="form-actions"><button class="btn primary">Speichern</button></div>
     </div>
 </form>
+<div class="card" id="erfahrung"><h2>Erfahrung der Fälscher</h2>
+    <div class="forgery-scroll"><table class="list compact"><thead><tr><th>Spieler</th><th>Rang</th><th>Gelungen</th><th>Misslungen</th><th>Beste</th><th>Punkte</th></tr></thead><tbody>
+    <?php foreach ($skills as $sk): ?><tr><td><?= e($sk['player'] ?: '–') ?><br><span class="mono small muted"><?= e(mb_strimwidth($sk['skill_key'], 0, 28, '…')) ?></span></td><td><?= e(FORGERY_RANKS[forgery_rank((int) $sk['points'])][0]) ?></td>
+        <td><?= (int) $sk['made'] ?><span class="small muted"> (<?= (int) $sk['good'] ?> sehr gut)</span></td><td><?= (int) $sk['failed'] ?></td><td><?= (int) $sk['best'] ?> %</td>
+        <td><form method="post" class="forgery-points"><?= csrf_field() ?><input type="hidden" name="action" value="skill"><input type="hidden" name="id" value="<?= (int) $sk['id'] ?>"><input type="number" name="points" min="0" max="100000" value="<?= (int) $sk['points'] ?>" aria-label="Punkte von <?= e($sk['player']) ?>"><button class="btn small">Setzen</button></form></td></tr><?php endforeach; ?>
+    <?php if (!$skills): ?><tr><td colspan="6" class="muted">Noch niemand hat an der Werkbank gearbeitet.</td></tr><?php endif; ?>
+    </tbody></table></div>
+    <p class="hint">Die Erfahrung gehört zur Spielfigur. 0 Punkte setzt sie zurück.</p>
+</div>
 <div class="card"><h2>Zuletzt gefälscht</h2>
     <div class="forgery-scroll"><table class="list compact"><thead><tr><th>Zeit</th><th>Dokument</th><th>Behörde</th><th>Stufe</th><th>Qualität</th><th>Werkstatt</th><th>Person (Spieler)</th><th>Geprüft</th></tr></thead><tbody>
     <?php foreach ($recent as $r): $t = $allTypes[$r['type']] ?? null; ?><tr><td class="small"><?= e(fmt_datetime($r['done_at'])) ?></td><td><?= e($t['title'] ?? $r['type']) ?><br><span class="mono small muted"><?= e($r['number']) ?> · <?= e($r['verify_code']) ?></span></td>
@@ -145,6 +184,13 @@ ob_start(); ?>
 </div>
 </section>
 <section>
+<form method="post" class="card form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="try">
+    <h2 class="w-full">Werkbank ausprobieren</h2>
+    <p class="hint w-full">Mit Musterdaten und den gespeicherten Hürden. Es entsteht kein Dokument.</p>
+    <div class="field w-full"><label for="try-type">Dokument</label><select name="type" id="try-type"><?php foreach ($allTypes as $k => $t): if (empty($t['hidden'])): ?><option value="<?= e($k) ?>"<?= selected($k, 'gov_ausweis') ?>><?= e($t['title']) ?></option><?php endif; endforeach; ?></select></div>
+    <div class="field w-full"><label for="try-rank">Erfahrung</label><select name="rank" id="try-rank"><?php foreach (FORGERY_RANKS as $i => [$n]): ?><option value="<?= $i ?>"<?= selected($i, 2) ?>><?= e($n) ?></option><?php endforeach; ?></select></div>
+    <div class="form-actions"><button class="btn primary">An die Werkbank</button></div>
+</form>
 <div class="card"><h2>Werkstätten</h2><p class="small muted">Geheime Orte ohne Kartenmarkierung. Nur wer davon weiß, findet sie.</p>
     <table class="list compact"><tbody>
     <?php foreach ($sites as $s): ?><tr><td><strong><?= e($s['name']) ?></strong><?= $s['active'] ? '' : ' <span class="badge grey">aus</span>' ?><br><span class="mono small muted"><?= e(sprintf('%.1f, %.1f, %.1f', $s['x'], $s['y'], $s['z'])) ?><?= multi_server() ? ' · ' . e(game_server_label((int) $s['server_id']) ?: 'alle Staaten') : '' ?></span></td>

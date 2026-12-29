@@ -7,22 +7,22 @@ defined('SAMS_ROOT') || exit;
  * zusammen, die echt aussehen. Ihr Prüfcode steht nicht in documents – die Echtheitsprüfung schlägt deshalb fehl.
  *
  * Wie schwer etwas nachzumachen ist, regeln vier Stufen (Administration → Fälschungen): Jede Stufe hat eigenes Material,
- * eigene Arbeitszeit, Geschicklichkeitsprüfungen, Abklingzeit, Alarm-Risiko und eine höchste erreichbare Qualität.
- * Jede Dokumentart ist einer Stufe zugeordnet oder nicht fälschbar. Am Rechner wählt man zuerst die Stufe, dann wird
- * gearbeitet, danach das Dokument ausgefüllt. Je schlechter die Qualität, desto mehr sichtbare Mängel (fehlendes
- * Sicherheitsmerkmal, unscharfer Stempel, falsche Farben/Schrift).
+ * eigene Arbeitszeit, Zahl und Feinheit der Handgriffe, empfohlene Erfahrung, Abklingzeit, Alarm-Risiko und eine höchste erreichbare Qualität.
+ * Jede Dokumentart ist einer Stufe zugeordnet oder nicht fälschbar. Am Rechner wählt man zuerst die Stufe, füllt das Dokument
+ * aus und stellt es dann an der Werkbank von Hand her (app/forgery_bench.php). Was dabei schiefgeht, sieht man dem Blatt an.
+ * Resource vor 1.16 und fremde Skripte bringen die Qualität selbst mit; dort entstehen die Mängel aus der Qualität.
  */
 
 /** Stufen von leicht nach schwer mit ihren Vorgaben. */
 const FORGERY_LEVELS = [
     'easy' => ['name' => 'Einfach', 'hint' => 'Briefe, Verträge, formlose Schreiben', 'materials' => 'forgery_paper:1, forgery_ink:1', 'original' => 0,
-        'duration' => 30, 'checks' => 2, 'difficulty' => 'easy', 'cooldown' => 10, 'alert' => 5, 'max_quality' => 100, 'min_quality' => 0],
+        'duration' => 30, 'checks' => 2, 'difficulty' => 'easy', 'cooldown' => 10, 'alert' => 5, 'max_quality' => 100, 'min_quality' => 0, 'rank' => 0, 'points' => 10],
     'medium' => ['name' => 'Mittel', 'hint' => 'Bescheinigungen, Berichte und Formulare mit Stempel', 'materials' => 'forgery_paper:1, forgery_ink:1', 'original' => 1,
-        'duration' => 60, 'checks' => 4, 'difficulty' => 'medium', 'cooldown' => 30, 'alert' => 20, 'max_quality' => 100, 'min_quality' => 0],
+        'duration' => 60, 'checks' => 4, 'difficulty' => 'medium', 'cooldown' => 30, 'alert' => 20, 'max_quality' => 100, 'min_quality' => 0, 'rank' => 1, 'points' => 20],
     'hard' => ['name' => 'Schwer', 'hint' => 'Urkunden, Genehmigungen, Rezepte, gerichtliche Dokumente', 'materials' => 'forgery_paper:2, forgery_ink:2', 'original' => 1,
-        'duration' => 120, 'checks' => 6, 'difficulty' => 'hard', 'cooldown' => 60, 'alert' => 35, 'max_quality' => 95, 'min_quality' => 30],
+        'duration' => 120, 'checks' => 6, 'difficulty' => 'hard', 'cooldown' => 60, 'alert' => 35, 'max_quality' => 95, 'min_quality' => 30, 'rank' => 2, 'points' => 35],
     'extreme' => ['name' => 'Ausweise', 'hint' => 'Ausweiskarten, Reisepass, Dienstmarke', 'materials' => 'forgery_card:1, forgery_foil:1, forgery_ink:2', 'original' => 1,
-        'duration' => 240, 'checks' => 8, 'difficulty' => 'extreme', 'cooldown' => 120, 'alert' => 50, 'max_quality' => 90, 'min_quality' => 50],
+        'duration' => 240, 'checks' => 8, 'difficulty' => 'extreme', 'cooldown' => 120, 'alert' => 50, 'max_quality' => 90, 'min_quality' => 50, 'rank' => 3, 'points' => 60],
 ];
 /** „original“ ist die Zahl verschiedener echter Dokumente derselben Art, die als Vorlage nötig sind (0 = keins). */
 const FORGERY_MAX_ORIGINALS = 20;
@@ -63,9 +63,10 @@ function forgery_level_clean(array $raw, array $base): array
     return [
         'name' => $name !== '' ? mb_substr($name, 0, 40) : $base['name'], 'hint' => mb_substr(trim((string) ($raw['hint'] ?? $base['hint'])), 0, 120),
         'materials' => implode(', ', array_map(fn($m) => $m['item'] . ':' . $m['count'], forgery_materials($materials))),
-        'original' => $int('original', 0, FORGERY_MAX_ORIGINALS), 'duration' => $int('duration', 10, 900), 'checks' => $int('checks', 1, 15),
+        'original' => $int('original', 0, FORGERY_MAX_ORIGINALS), 'duration' => $int('duration', 10, 900), 'checks' => $int('checks', 1, FORGERY_MAX_STEPS),
         'difficulty' => isset(FORGERY_DIFFICULTIES[$raw['difficulty'] ?? '']) ? $raw['difficulty'] : $base['difficulty'],
         'cooldown' => $int('cooldown', 0, 1440), 'alert' => $int('alert', 0, 100), 'max_quality' => $int('max_quality', 10, 100), 'min_quality' => $int('min_quality', 0, 90),
+        'rank' => $int('rank', 0, count(FORGERY_RANKS) - 1),
     ];
 }
 
@@ -129,10 +130,10 @@ function forgery_config(): array
     $levels = [];
     foreach (forgery_levels() as $key => $l) {
         $row = ['key' => $key, 'name' => $l['name'], 'hint' => $l['hint'], 'materials' => forgery_materials($l['materials']), 'original' => $l['original'] > 0, 'originals' => $l['original'],
-            'duration' => $l['duration'], 'cooldown' => $l['cooldown'], 'checks' => $l['checks'], 'difficulty' => $l['difficulty'], 'alert' => $l['alert']];
+            'duration' => $l['duration'], 'cooldown' => $l['cooldown'], 'checks' => $l['checks'], 'difficulty' => $l['difficulty'], 'alert' => $l['alert'], 'rank' => $l['rank'], 'rankName' => FORGERY_RANKS[$l['rank']][0]];
         if ($key === 'medium') {
             // Resource vor 1.13 kennt keine Stufen: Sie arbeitet mit „Mittel“ und bekommt nur einfache und mittlere Dokumente
-            $flat = ['difficulty' => $l['difficulty'] === 'extreme' ? 'hard' : $l['difficulty']] + array_diff_key($row, ['key' => 1, 'name' => 1, 'hint' => 1]);
+            $flat = ['difficulty' => $l['difficulty'] === 'extreme' ? 'hard' : $l['difficulty']] + array_diff_key($row, ['key' => 1, 'name' => 1, 'hint' => 1, 'rank' => 1, 'rankName' => 1]);
         }
         if (!empty($used[$key])) {
             $levels[] = $row;
@@ -142,6 +143,8 @@ function forgery_config(): array
         'enabled' => true,
         'sites' => array_map(fn($s) => ['id' => (int) $s['id'], 'x' => (float) $s['x'], 'y' => (float) $s['y'], 'z' => (float) $s['z'], 'heading' => (float) $s['heading'], 'prop' => (string) $s['prop_model']], $sites),
         'levels' => $levels,
+        'bench' => true, // Werkbank mit Handarbeit (Resource ab 1.16)
+        'experience' => forgery_experience_on(),
     ] + $flat;
 }
 
@@ -152,11 +155,12 @@ function forgery_flaw_class(int $quality): string
 }
 
 /**
- * Sitzung an der Werkstatt anlegen (nach Material, Vorlage und Geschicklichkeitsprüfung in der Resource).
+ * Sitzung an der Werkstatt anlegen (Material und Abstand hat die Resource geprüft).
  * $originals: Ansichts-Schlüssel der Dokument-Items im Inventar – nur ECHTE Dokumente zählen als Vorlage.
  * $level: Stufe, an der gearbeitet wurde – gedruckt werden können nur Dokumentarten dieser Stufe.
+ * $bench: Die Arbeit kommt erst noch (Werkbank), $quality zählt dann nicht. $character: Kennung der Spielfigur für die Erfahrung.
  */
-function forgery_start(int $siteId, int $quality, array $originals, string $license, string $player, string $level = ''): array
+function forgery_start(int $siteId, int $quality, array $originals, string $license, string $player, string $level = '', bool $bench = false, string $character = ''): array
 {
     if (!forgery_enabled()) {
         return ['ok' => false, 'error' => 'Hier lässt sich nichts drucken.'];
@@ -170,7 +174,7 @@ function forgery_start(int $siteId, int $quality, array $originals, string $lice
     }
     // Ohne Angabe (Resource vor 1.13) wurde mit den Hürden von „Mittel“ gearbeitet
     $cfg = forgery_levels()[$level ?: 'medium'];
-    if ($quality < $cfg['min_quality']) {
+    if (!$bench && $quality < $cfg['min_quality']) {
         return ['ok' => false, 'error' => 'Der Druck ist misslungen – das Material ist hinüber.'];
     }
     $quality = min($quality, $cfg['max_quality']);
@@ -185,7 +189,13 @@ function forgery_start(int $siteId, int $quality, array $originals, string $lice
             return ['ok' => false, 'error' => forgery_original_error($cfg['original'], $have ? max($have) : 0)];
         }
     }
-    return forgery_open($allowed, $quality, ['site_id' => $siteId, 'license' => $license, 'player' => $player]);
+    return forgery_open($allowed, $quality, ['site_id' => $siteId, 'license' => $license, 'player' => $player] + ($bench ? forgery_bench_meta($level ?: 'medium', $originals, $character) : []));
+}
+
+/** Zusatzangaben einer Sitzung mit Werkbank: Stufe, Spielfigur und je Dokumentart ein echtes Original als Vorlage auf der Bank. */
+function forgery_bench_meta(string $level, array $originals, string $character, ?int $test = null): array
+{
+    return ['level' => $level, 'character' => $character, 'work' => ['refs' => forgery_genuine_refs($originals)] + ($test !== null ? ['test' => $test] : [])];
 }
 
 /** Sitzung am Fälscherrechner anlegen (Werkstatt oder Andockstelle). $allowed: Dokumentarten, die dort gedruckt werden können. */
@@ -198,14 +208,28 @@ function forgery_open(array $allowed, int $quality, array $meta): array
     $id = insert('forgeries', ['session_hash' => hash('sha256', $session), 'view_token' => bin2hex(random_bytes(20)), 'verify_code' => $code, 'quality' => max(0, min(100, $quality)),
         'allowed_types' => json_encode(array_values($allowed)), 'status' => 'session', 'site_id' => $meta['site_id'] ?? null, 'source' => mb_substr((string) ($meta['source'] ?? ''), 0, 190),
         'server_id' => (function_exists('game_server_id') && game_server_id()) ? game_server_id() : null, 'license' => mb_substr((string) ($meta['license'] ?? ''), 0, 190),
-        'player' => mb_substr((string) ($meta['player'] ?? ''), 0, 190), 'created_at' => now(), 'expires_at' => date('Y-m-d H:i:s', time() + 20 * 60)]);
-    return ['ok' => true, 'id' => $id, 'session' => $session, 'url' => base_url() . '/forge.php?s=' . $session, 'origin' => preg_replace('#^(https?://[^/]+).*$#', '$1', base_url())];
+        'player' => mb_substr((string) ($meta['player'] ?? ''), 0, 190), 'created_at' => now(), 'expires_at' => date('Y-m-d H:i:s', time() + 20 * 60)]
+        + (isset($meta['work']) ? ['level' => (string) ($meta['level'] ?? ''), 'work' => json_encode($meta['work']), 'skill_key' => forgery_skill_key((string) ($meta['character'] ?? ''), (string) ($meta['license'] ?? ''))] : []));
+    return ['ok' => true, 'id' => $id, 'session' => $session, 'bench' => isset($meta['work']), 'url' => base_url() . '/forge.php?s=' . $session, 'origin' => preg_replace('#^(https?://[^/]+).*$#', '$1', base_url())];
+}
+
+/** Ansichts-Schlüssel aus dem Inventar auf brauchbare begrenzen. */
+function forgery_tokens(array $tokens): array
+{
+    return array_slice(array_values(array_unique(array_filter(array_map(fn($t) => is_scalar($t) ? (string) $t : '', $tokens), fn($t) => strlen($t) >= 32))), 0, 200);
+}
+
+/** Je Dokumentart ein echtes Original: [Dokumentart => Dokument-ID]. */
+function forgery_genuine_refs(array $tokens): array
+{
+    $tokens = forgery_tokens($tokens);
+    return $tokens ? array_map('intval', array_column(all('SELECT type, MAX(id) AS id FROM documents WHERE view_token IN (' . implode(',', array_fill(0, count($tokens), '?')) . ') GROUP BY type', $tokens), 'id', 'type')) : [];
 }
 
 /** Wie viele verschiedene ECHTE Dokumente liegen je Dokumentart vor? Mehrere Ausdrucke desselben Dokuments zählen einmal, Fälschungen nie. */
 function forgery_genuine_counts(array $tokens): array
 {
-    $tokens = array_slice(array_values(array_unique(array_filter(array_map(fn($t) => is_scalar($t) ? (string) $t : '', $tokens), fn($t) => strlen($t) >= 32))), 0, 200);
+    $tokens = forgery_tokens($tokens);
     return $tokens ? array_map('intval', array_column(all('SELECT type, COUNT(DISTINCT id) AS n FROM documents WHERE view_token IN (' . implode(',', array_fill(0, count($tokens), '?')) . ') GROUP BY type', $tokens), 'n', 'type')) : [];
 }
 
@@ -215,8 +239,8 @@ function forgery_original_error(int $need, int $have): string
         : 'Als Vorlage brauchst du ' . $need . ' verschiedene echte Originale derselben Art, du hast ' . $have . '.';
 }
 
-/** Reichen die Originale im Inventar? Fragt die Resource vor der Arbeit ab, damit kein Material verloren geht. Je Stufe zählt die Art mit den meisten Originalen. */
-function forgery_check(string $level, array $originals): array
+/** Reichen die Originale im Inventar? Fragt die Resource vor der Arbeit ab, damit kein Material verloren geht. Je Stufe zählt die Art mit den meisten Originalen. $skill: Spielfigur, deren Erfahrung mitkommt. */
+function forgery_check(string $level, array $originals, string $skill = ''): array
 {
     if (!forgery_enabled() || ($level !== '' && !isset(FORGERY_LEVELS[$level]))) {
         return ['ok' => false, 'error' => 'Hier lässt sich nichts drucken.'];
@@ -229,7 +253,7 @@ function forgery_check(string $level, array $originals): array
         }
     }
     $l = $levels[$level] ?? null;
-    return $l && $l['have'] < $l['need'] ? ['ok' => false, 'error' => forgery_original_error($l['need'], $l['have'])] : ['ok' => true, 'levels' => $levels];
+    return $l && $l['have'] < $l['need'] ? ['ok' => false, 'error' => forgery_original_error($l['need'], $l['have'])] : ['ok' => true, 'levels' => $levels] + ($skill !== '' && forgery_experience_on() ? ['skill' => forgery_skill($skill)] : []);
 }
 
 function forgery_by_session(string $session, bool $open = true): ?array
@@ -340,7 +364,14 @@ function forgery_doc(array $f): array
     return ['id' => 0, 'type' => $f['type'], 'faction_id' => (int) $f['faction_id'], 'number' => $f['number'], 'verify_code' => $f['verify_code'], 'view_token' => $f['view_token'],
         'data' => json_decode((string) $f['data'], true) ?: [], 'patient_snapshot' => json_decode((string) $f['patient_snapshot'], true) ?: [],
         'issuer_snapshot' => json_decode((string) $f['issuer_snapshot'], true) ?: [], 'issued_at' => $f['done_at'] ?: $f['created_at'], 'status' => 'valid', 'valid_until' => '',
-        'finalized_at' => null, 'final_hash' => '', '_forged' => (int) $f['quality']];
+        'finalized_at' => null, 'final_hash' => '', '_forged' => forgery_micro_ok($f) ? 100 : 0];
+}
+
+/** Trägt die Fälschung die Mikroschrift am Fuß? An der Werkbank entscheidet der Handgriff mit der Lupe, sonst die Qualität. */
+function forgery_micro_ok(array $f): bool
+{
+    $done = array_column((json_decode((string) ($f['work'] ?? ''), true) ?: [])['done'] ?? [], 'score', 'key');
+    return isset($done['micro']) ? $done['micro'] >= .6 : ($f['status'] === 'session' && ($f['work'] ?? null) !== null) || (int) $f['quality'] >= 85;
 }
 
 /** Gefälschtes Dokument über den Ansichts-Schlüssel (für doc.php und das Item). */
@@ -528,9 +559,19 @@ function integration_do_forgery_session(array $in, ?array $integ, ?array $actor)
     if (!$types) {
         return ['ok' => false, 'error' => 'Keine fälschbare Dokumentart in dieser Auswahl.'];
     }
-    [$types, $quality, $problem] = forgery_script_types($in, $types, $map);
+    // bench: Der Spieler stellt das Dokument selbst an der Werkbank her, eine mitgegebene Qualität zählt dann nicht
+    $bench = !empty($in['bench']);
+    [$types, $quality, $problem] = forgery_script_types($bench ? ['quality' => 100] + $in : $in, $types, $map);
     return $problem !== '' ? ['ok' => false, 'error' => $problem]
-        : forgery_open($types, $quality, ['source' => forgery_source($integ, $actor), 'license' => int_in($in, 'license'), 'player' => int_in($in, 'player')]) + ['types' => $types];
+        : forgery_open($types, $quality, ['source' => forgery_source($integ, $actor), 'license' => int_in($in, 'license'), 'player' => int_in($in, 'player')]
+            + ($bench ? ['level' => $level] + forgery_bench_meta('', is_array($in['originals'] ?? null) ? $in['originals'] : [], int_in($in, 'character')) : [])) + ['types' => $types];
+}
+
+/** Erfahrung einer Spielfigur (Kennung in character, sonst license). */
+function integration_do_forgery_skill(array $in, ?array $integ, ?array $actor): array
+{
+    $key = forgery_skill_key(int_in($in, 'character'), int_in($in, 'license'));
+    return $key === '' ? ['ok' => false, 'error' => 'character oder license angeben'] : ['ok' => true, 'skill' => forgery_skill($key), 'ranks' => array_map(fn($r) => ['name' => $r[0], 'points' => $r[1]], FORGERY_RANKS)];
 }
 
 /** Ist die Sitzung gedruckt? Dann Item-Daten und Eckdaten. */
@@ -540,7 +581,7 @@ function integration_do_forgery_result(array $in, ?array $integ, ?array $actor):
     if (!$f || (string) ($f['source'] ?? '') !== forgery_source($integ, $actor)) {
         return ['ok' => false, 'error' => 'Sitzung nicht gefunden.'];
     }
-    return $f['status'] === 'done' ? ['done' => true] + forgery_script_result($f) : ['ok' => true, 'done' => false, 'expired' => $f['expires_at'] < now()];
+    return $f['status'] === 'done' ? ['done' => true] + forgery_script_result($f) : ['ok' => true, 'done' => false, 'failed' => $f['status'] === 'failed', 'expired' => $f['expires_at'] < now()];
 }
 
 /** Herkunft für die Übersicht der Administration (nie im Zugriffsprotokoll – dort läse die Polizei mit). */

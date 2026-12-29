@@ -80,7 +80,7 @@
         var msg = e.data;
         if (!msg || typeof msg.sams !== 'string') { return; }
         if (msg.sams === 'closeDocument' && e.origin === state.viewerOrigin) { nui('closeDocument'); return; }
-        if (['forgeDone', 'forgeCancel', 'hackDone', 'hackCancel'].indexOf(msg.sams) >= 0 && state.forgeOrigin && e.origin === state.forgeOrigin) { nui(msg.sams); return; }
+        if (['forgeDone', 'forgeFailed', 'forgeCancel', 'hackDone', 'hackCancel'].indexOf(msg.sams) >= 0 && state.forgeOrigin && e.origin === state.forgeOrigin) { nui(msg.sams); return; }
         if (e.origin !== state.origin) { return; }
         if (msg.sams === 'closeTablet') { nui('closeTablet'); return; }
         var frame = $('frame').contentWindow;
@@ -232,6 +232,7 @@
             case 'openForge':
                 state.forgeOrigin = d.origin;
                 state.forgeCancel = d.cancel || 'forgeCancel';
+                $('forge').classList.toggle('wide', !!d.wide);
                 $('forge-frame').src = d.url;
                 show('forge', true);
                 break;

@@ -49,7 +49,7 @@ check($ext('forgery_create', ['originals' => []] + $doc)['ok'] === false && $ext
 // Fälscherrechner von einem fremden Skript öffnen lassen
 $r = $ext('forgery_session', ['types' => ['attest', 'rezept', 'gov_ausweis'], 'quality' => 45, 'license' => 'license:crime', 'player' => 'Carl']);
 check($r['ok'] && $r['types'] === ['attest'] && str_contains($r['url'], '/forge.php?s='), 'Sitzung: nur fälschbare Arten, für die die Qualität reicht');
-check($ext('forgery_result', ['session' => $r['session']]) === ['ok' => true, 'done' => false, 'expired' => false], 'Noch nicht gedruckt');
+check($ext('forgery_result', ['session' => $r['session']]) === ['ok' => true, 'done' => false, 'failed' => false, 'expired' => false], 'Noch nicht gedruckt');
 $b = (new Client(TEST_BASE))->post('/forge.php', ['s' => $r['session'], 'f' => '1', 'type' => 'attest', 'p[first_name]' => 'Rosa', 'p[last_name]' => 'Falsch', 'i[name]' => 'Karl Kopie', 'd[purpose]' => 'Arbeitgeber',
     'd[exam_date]' => date('Y-m-d'), 'd[subject]' => 'x', 'd[body]' => 'x', 'action' => 'print']);
 $done = $ext('forgery_result', ['session' => $r['session']]);

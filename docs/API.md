@@ -50,6 +50,7 @@ end)
 | `GetForgeryOptions(filter)` | `forgery_options` |
 | `CreateForgery(source, data)` | `forgery_create`, das Blatt landet im Inventar (Abschnitt 6) |
 | `OpenForgery(source, opts)` | `forgery_session`, der Fälscherrechner öffnet sich beim Spieler (Abschnitt 6) |
+| `GetForgerySkill(source)` | `forgery_skill`, Fälscher-Erfahrung der Spielfigur (Abschnitt 6) |
 | `ForgeryAlert(where, street)` | anonymer Hinweis an die Polizei |
 | `GetHackOptions(filter)` | `hack_options` |
 | `OpenHack(source, opts)` | `hack_session`, das Terminal öffnet sich beim Spieler (Abschnitt 8) |
@@ -138,8 +139,9 @@ Wird `faction` weggelassen, gilt:
 | `laws` | `laws.read` | `code?, q?, body?, limit?` | `codes[], code, sections[] {ref, title, penalty, jail_max, fine_max}` |
 | `forgery_options` | `forgeries.read` | `type?, level?, faction?` | `enabled, levels[], types[] {type, title, level, factions}`; mit `type` auch `needs {person, holder}, fields[]` |
 | `forgery_create` | `forgeries.write` | `type, issuer, person oder holder, fields, faction?, quality?, originals?, license?, player?` | `id, number, verify_code, quality, level, url, item, metadata` |
-| `forgery_session` | `forgeries.write` | `types[]`, `type` oder `level`; dazu `quality?, originals?, license?, player?` | `session, url, origin, types[]` |
-| `forgery_result` | `forgeries.write` | `session` | `done, expired` oder wie `forgery_create` |
+| `forgery_session` | `forgeries.write` | `types[]`, `type` oder `level`; dazu `quality?, originals?, license?, player?, bench?, character?` | `session, url, origin, types[], bench` |
+| `forgery_result` | `forgeries.write` | `session` | `done, failed, expired` oder wie `forgery_create` |
+| `forgery_skill` | `forgeries.read` | `character` oder `license` | `skill {rank, name, points, next, made, good, failed, best}, ranks[] {name, points}` |
 | `hack_options` | `hacks.read` | `type?` | `enabled, level, items[], badge, create, delete, factions[] {…, entry_types[]}, types[] {type, title, factions}`; mit `type` auch `needs, fields[]` |
 | `hack_session` | `hacks.write` | `faction?, level?, check?, originals?, street?, traces?, license?, player?` | `id, session, url, origin` |
 | `hack_result` | `hacks.write` | `session` | `open, status, stage, trace, alarm`; nach dem Ende auch `documents[], entries[], deleted[], prints[]` |
@@ -238,7 +240,7 @@ Diese Regeln aus dem Websystem gelten auch hier:
 - Die Qualität wird auf die „Höchste Qualität“ der Stufe begrenzt. Liegt sie unter „Misslingt unter“, gibt es einen Fehler und kein Blatt.
 - Der Prüfcode existiert nicht. Die Echtheitsprüfung schlägt immer fehl, egal wie gut die Fälschung ist.
 
-Material, Arbeitszeit, Prüfungen, Abklingzeit und Alarm-Risiko der Stufe wendet nur die eingebaute Werkstatt an. `GetForgeryOptions` liefert die Werte, damit dein Skript sie übernehmen kann. Echte Originale prüft das Websystem auf Wunsch (`original` bzw. über HTTP `originals` = Liste der `sams_token` aus den Dokument-Items). Wie viele nötig sind, steht je Stufe in `levels[].originals`. Es zählen nur verschiedene echte Dokumente derselben Art.
+Material, Arbeitszeit, Handarbeit, Abklingzeit und Alarm-Risiko der Stufe wendet nur die eingebaute Werkstatt an. `GetForgeryOptions` liefert die Werte, damit dein Skript sie übernehmen kann. Echte Originale prüft das Websystem auf Wunsch (`original` bzw. über HTTP `originals` = Liste der `sams_token` aus den Dokument-Items). Wie viele nötig sind, steht je Stufe in `levels[].originals`. Es zählen nur verschiedene echte Dokumente derselben Art.
 
 ### Weg A: Dokument direkt anlegen
 
@@ -282,10 +284,22 @@ exports.sams_tablet:OpenForgery(source, { level = 'extreme', quality = 82, origi
 exports.sams_tablet:OpenForgery(source, { types = { 'attest', 'schreiben' }, quality = 60 })
 ```
 
+### Weg C: Werkbank
+
+Wie Weg B, aber der Spieler stellt das Blatt mit `bench = true` selbst an der Werkbank her. Handgriffe, Feinheit und Mindestqualität kommen aus der Stufe, die Qualität ergibt sich aus der Arbeit und der Erfahrung der Figur (`quality` zählt nicht). Die nötigen Originale prüft das Websystem immer. Nach dem Ausfüllen hat der Spieler 45 Minuten.
+
+```lua
+exports.sams_tablet:OpenForgery(source, { type = 'gov_ausweis', bench = true })
+
+local r = exports.sams_tablet:GetForgerySkill(source)   -- r.skill.rank 0–5, .name, .points, .next, .made, .good, .failed, .best
+if r.ok and r.skill.rank < 3 then print('noch kein Könner') end
+```
+
 ### Ereignisse und Alarm
 
 ```lua
 AddEventHandler('sams:forgeryCreated', function(source, info) end)          -- info.type, .title, .level, .quality, .number, …
+AddEventHandler('sams:forgeryFailed', function(source, why) end)            -- 'failed' (unbrauchbar) oder 'cancelled' (aufgegeben)
 AddEventHandler('sams:forgeryAlert', function(source, coords, street) end)  -- Alarm-Risiko einer Werkstatt oder ForgeryAlert
 exports.sams_tablet:ForgeryAlert(source, 'Grove Street')                    -- Hinweis an alle Polizeibehörden auslösen
 ```

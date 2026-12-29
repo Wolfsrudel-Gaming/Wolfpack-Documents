@@ -60,7 +60,7 @@ const INTEGRATION_ACTIONS = [
     'alert' => 'alerts.write',
     'request_create' => 'requests.write',
     'laws' => 'laws.read',
-    'forgery_options' => 'forgeries.read', 'forgery_create' => 'forgeries.write', 'forgery_session' => 'forgeries.write', 'forgery_result' => 'forgeries.write',
+    'forgery_options' => 'forgeries.read', 'forgery_skill' => 'forgeries.read', 'forgery_create' => 'forgeries.write', 'forgery_session' => 'forgeries.write', 'forgery_result' => 'forgeries.write',
     'hack_options' => 'hacks.read', 'hack_session' => 'hacks.write', 'hack_result' => 'hacks.write', 'hack_document' => 'hacks.write', 'hack_entry' => 'hacks.write', 'hack_delete' => 'hacks.write',
     'events' => 'events.read',
 ];

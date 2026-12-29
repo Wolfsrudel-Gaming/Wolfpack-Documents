@@ -176,18 +176,23 @@ Damit die Echtheitsprüfung im RP etwas bringt, können Kriminelle Dokumente fä
 
 - **Werkstätten** sind geheime Orte (Rechner mit Drucker als Prop, keine Kartenmarkierung), angelegt im Websystem – am einfachsten im Spiel mit „Aktuelle Position übernehmen“.
 - **Schwierigkeitsstufen**: vier Stufen (Einfach, Mittel, Schwer, Ausweise), jede mit eigenen Hürden. Im Websystem wird jeder Dokumentart eine Stufe oder „nicht fälschbar“ zugeordnet. Vorschlag: Briefe und Verträge einfach, Bescheinigungen mittel, Urkunden und Rezepte schwer, Ausweise am schwersten.
-- **Ablauf am Rechner**: Stufe wählen (das Menü zeigt Material, Originale und Bestand), arbeiten, ausfüllen, drucken.
+- **Ablauf**: Stufe wählen (das Menü zeigt Material, Originale, Bestand und die eigene Erfahrung), Dokument am Rechner ausfüllen, dann an die **Werkbank**. Dort entsteht das Blatt Handgriff für Handgriff mit der Maus.
 - **Hürden je Stufe** (Material, Abstand, Arbeitszeit und Abklingzeit prüft der Server, die Originale das Websystem – schon vor der Arbeit, damit kein Material verloren geht):
   1. Verbrauchsmaterial (`forgery_paper`, `forgery_ink`, für Ausweise `forgery_card` und `forgery_foil`). Es ist auch bei misslungenem Druck weg.
   2. Echte Originale als Vorlage im Inventar, Anzahl je Stufe einstellbar (0–20, 0 = keins). Es zählen nur verschiedene echte Dokumente derselben Art: Mehrere Ausdrucke eines Dokuments zählen einmal, Fälschungen nie. Die Originale werden nicht verbraucht.
-  3. Geschicklichkeitsprüfungen (ox_lib `skillCheck`); ihr Anteil ergibt die Qualität.
-  4. Arbeitszeit (Fortschrittsbalken, abbrechbar).
-  5. Abklingzeit je Spieler.
-  6. Alarm-Risiko: anonymer Hinweis an die Polizei im Websystem, dazu das Server-Event `sams:forgeryAlert(src, coords, street)` für eigene Dispatch-Skripte.
-  7. Höchste Qualität und Mindestqualität: Bei schweren Stufen ist nie alles perfekt, und unter der Mindestqualität misslingt der Druck.
-- Im **Fälscherrechner** trägt man Behörde, Vorlage, Person bzw. Inhaber/in, Aussteller, Inhalt und Unterschrift ein. Das Blatt ist ein normales `sams_document`-Item.
-- Die Fälschung sieht echt aus, aber ihr **Prüfcode existiert nicht** – die Echtheitsprüfung meldet „Kein Dokument gefunden … wahrscheinlich eine Fälschung“. Je schlechter die Qualität, desto mehr **sichtbare Mängel**: Unter 85 % fehlt die Mikroschrift am unteren Rand (echtes Sicherheitsmerkmal), unter 60 % stimmen Farben und Stempel nicht (bei Karten bleibt die Hologrammfolie stumpf), unter 35 % auch Schrift, Papier und QR-Code.
+  3. Handarbeit an der Werkbank, 1 bis 8 Handgriffe je Stufe (siehe unten). Aus ihnen ergibt sich die Qualität.
+  4. Erfahrung der Spielfigur: Unter der empfohlenen Erfahrung zittert die Hand stärker, der Spielraum ist kleiner und die Qualität sinkt.
+  5. Mindest-Arbeitszeit: Vorher ist die Farbe nicht trocken.
+  6. Abklingzeit je Spieler.
+  7. Alarm-Risiko: Während der Arbeit geht ein anonymer Hinweis an die Polizei im Websystem, dazu das Server-Event `sams:forgeryAlert(src, coords, street)` für eigene Dispatch-Skripte.
+  8. Höchste Qualität und Mindestqualität: Bei schweren Stufen ist nie alles perfekt. Unter der Mindestqualität ist das Stück unbrauchbar und das Material weg.
+- **Werkbank**: Papier oder Rohling am Leuchttisch aussuchen, Farbe mischen, Druckfarben ausrichten, Lichtbild einsetzen, stempeln, Unterschrift nachziehen, Mikroschrift unter der Lupe scharfstellen, Hologrammfolie aufziehen, laminieren, zuschneiden, trocknen. Welche Handgriffe kommen, hängt von der Stufe und vom Dokument ab. Das eigene Original liegt als Vorlage daneben. *Umschalt* hält kurz die Luft an und beruhigt die Hand.
+- **Erfahrung**: Jede Fälschung bringt der Spielfigur Punkte, gute Arbeit und schwere Stufen am meisten. Ränge: Anfänger, Lehrling, Geübt, Könner, Profi, Meisterfälscher. Der Hauptadministrator kann Punkte setzen, das Lerntempo ändern oder die Erfahrung ausschalten und die Werkbank im Browser ausprobieren.
+- **Aufhören**: Vor dem ersten Handgriff gibt es das Material zurück, danach nicht mehr. Ist beim Abholen kein Platz im Inventar, bleibt das Blatt in der Werkstatt liegen, bis der Spieler sie wieder öffnet.
+- Im **Fälscherrechner** trägt man Behörde, Vorlage, Person bzw. Inhaber/in, Aussteller und Inhalt ein. Die Unterschrift zieht man an der Werkbank nach. Das Blatt ist ein normales `sams_document`-Item.
+- Die Fälschung sieht echt aus, aber ihr **Prüfcode existiert nicht** – die Echtheitsprüfung meldet „Kein Dokument gefunden … wahrscheinlich eine Fälschung“. Was an der Werkbank schiefgeht, bleibt auf dem Dokument **sichtbar**: schiefer Stempel, versetzte Druckfarben, krumme Schnittkante, Blasen unter der Folie, falscher Farbton, fehlende Mikroschrift am unteren Rand (echtes Sicherheitsmerkmal).
 - Gefälschte Rezepte lassen sich in der Apotheke nicht automatisch einlösen.
+- **Ab `sams_tablet` 1.16.0** ist mindestens Wolfpack Documents 1.49 nötig. Ältere `sams_tablet` laufen weiter mit Geschicklichkeitsprüfungen statt Werkbank und ohne Erfahrung; die Mängel richten sich dort nach der Qualität.
 - **Ältere `sams_tablet` (vor 1.15.0)** zeigen im Menü nicht, wie viele Originale nötig sind, und erfahren erst nach der Arbeit, dass welche fehlen. Das Material ist dann weg.
 - **Ältere `sams_tablet` (vor 1.13.0)** kennen keine Stufen. Sie arbeiten mit den Hürden der Stufe „Mittel“ und können nur einfache und mittlere Dokumente drucken.
 
@@ -197,9 +202,12 @@ Die Material-Items (mit Bildern) liegen in [`install/ox_inventory_items.lua`](in
 
 ```lua
 exports.sams_tablet:OpenForgery(source, { level = 'extreme', quality = 82 })     -- Fälscherrechner öffnen, Spieler füllt selbst aus
+exports.sams_tablet:OpenForgery(source, { type = 'attest', bench = true })             -- mit Werkbank: der Spieler arbeitet selbst
 exports.sams_tablet:CreateForgery(source, { type = 'attest', quality = 70, issuer = { name = 'Dr. Karl Kopie' }, fields = { … } })
 exports.sams_tablet:GetForgeryOptions('attest')                                 -- Stufen, Hürden und Felder
+exports.sams_tablet:GetForgerySkill(source)                                     -- Erfahrung der Spielfigur
 AddEventHandler('sams:forgeryCreated', function(source, info) end)
+AddEventHandler('sams:forgeryFailed', function(source, why) end)                -- 'failed' oder 'cancelled'
 ```
 
 Alle Felder und Beispiele: [`docs/API.md`](../../docs/API.md), Abschnitt 6.

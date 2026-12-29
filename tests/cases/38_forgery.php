@@ -21,7 +21,7 @@ foreach (['forgery_enabled' => '1', 'forgery_checks' => '9', 'forgery_materials'
 }
 [, $cfg] = api('game_config', []);
 $old = array_column($cfg['forgery']['levels'], null, 'key');
-check(array_keys($old) === ['easy', 'medium', 'hard', 'extreme'] && $old['medium']['checks'] === 9 && $old['medium']['materials'][0]['item'] === 'altes_papier' && $old['easy']['checks'] === 2
+check(array_keys($old) === ['easy', 'medium', 'hard', 'extreme'] && $old['medium']['checks'] === 8 && $old['medium']['materials'][0]['item'] === 'altes_papier' && $old['easy']['checks'] === 2
     && $old['extreme']['checks'] > $old['hard']['checks'] && $old['extreme']['duration'] > $old['hard']['duration'], 'Bisherige Einstellungen gelten als „Mittel“ weiter, ein Ausweis ist am schwersten');
 texec("DELETE FROM settings WHERE name IN ('forgery_checks', 'forgery_materials', 'forgery_types')");
 $settings = ['action' => 'settings', 'enabled' => '1', 'lv[medium][materials]' => 'forgery_paper:2, forgery_ink', 'lv[medium][original]' => '1', 'lv[medium][duration]' => '60', 'lv[medium][cooldown]' => '30',

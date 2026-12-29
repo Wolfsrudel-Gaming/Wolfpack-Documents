@@ -700,6 +700,7 @@ details.card:not([open]) > summary { margin-bottom: 0; }
 .forgery-main { min-width: 0; } .forgery-scroll { overflow-x: auto; }
 .forgery-levels th[scope="row"] { text-align: left; font-weight: 600; min-width: 9rem; } .forgery-levels td { min-width: 8.5rem; }
 .forgery-levels input:not([type="checkbox"]), .forgery-levels select, .forgery-levels textarea { width: 100%; } .forgery-levels textarea { font-family: var(--mono, monospace); font-size: .82rem; resize: vertical; }
+.forgery-points { display: flex; gap: .4rem; } .forgery-points input[type="number"] { width: 6rem; }
 .forgery-tools { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .3rem; } .forgery-tools input { flex: 1 1 14rem; }
 .forgery-group { border: 1px solid var(--line-soft); border-radius: 4px; margin: .7rem 0 0; padding: .4rem .7rem .6rem; } .forgery-group legend { font-weight: 600; font-size: .88rem; padding: 0 .3rem; }
 .forgery-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .25rem 1.2rem; }

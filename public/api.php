@@ -57,10 +57,11 @@
  *   dispatch_pois      {}                                          → Objektpläne mit Position als POI fürs Objektverzeichnis
  *
  * Fälscherwerkstatt (optional, Administration → Fälschungen):
- *   forge_start  {site_id, level, quality, originals: [Ansichts-Schlüssel], license, player} → Sitzung + URL des Fälscherrechners
+ *   forge_start  {site_id, level, originals: [Ansichts-Schlüssel], license, player, bench: true, character} → Sitzung + URL des Fälscherrechners, danach Werkbank
  *                level = Stufe (easy|medium|hard|extreme), an der gearbeitet wurde; bestimmt die druckbaren Dokumentarten
  *   forge_check  {level?, originals: [Ansichts-Schlüssel]}         → je Stufe {need, have} echte Originale; mit level: ok = false, wenn sie nicht reichen
  *   forge_result {session, license}                                → Item-Metadaten der gedruckten Fälschung
+ *   forge_cancel {session, license}                                → Stand beim Schließen: {status, begun, xp}; ohne einen Handgriff (begun = false) gibt die Resource das Material zurück
  *   forge_alert  {street}                                          → anonymer Hinweis an die Polizei
  *
  * Hacking-PC (optional, Administration → Systemeinbrüche):
@@ -481,19 +482,30 @@ switch ($action) {
         // no break
     // -------------------------------------------- Fälscherwerkstatt (optional)
     case 'forge_start':
-        // nach Material, Vorlage und Geschicklichkeitsprüfung in der Resource: Sitzung am Fälscherrechner
-        respond(forgery_start((int) $in('site_id'), (int) $in('quality'), is_array($body['originals'] ?? null) ? $body['originals'] : [], $in('license'), $in('player'), $in('level')));
+        // Sitzung am Fälscherrechner. Mit bench = true folgt danach die Werkbank, sonst (Resource vor 1.16) steht die Qualität schon fest
+        respond(forgery_start((int) $in('site_id'), (int) $in('quality'), is_array($body['originals'] ?? null) ? $body['originals'] : [], $in('license'), $in('player'), $in('level'), !empty($body['bench']), $in('character')));
         // no break
     case 'forge_check':
         // vor der Arbeit: reichen die echten Originale? (sonst wäre das Material umsonst weg)
-        respond(forgery_check($in('level'), is_array($body['originals'] ?? null) ? $body['originals'] : []));
+        respond(forgery_check($in('level'), is_array($body['originals'] ?? null) ? $body['originals'] : [], forgery_skill_key($in('character'), $in('license'))));
         // no break
     case 'forge_result':
         $fg = forgery_by_session($in('session'), false);
         if (!$fg || $fg['status'] !== 'done' || $fg['license'] !== mb_substr($in('license'), 0, 190)) {
-            respond(['ok' => false, 'error' => 'Nichts gedruckt.']);
+            respond(['ok' => false, 'error' => 'Nichts gedruckt.', 'failed' => ($fg['status'] ?? '') === 'failed']);
         }
         respond(['ok' => true, 'metadata' => forgery_item_metadata($fg), 'info' => forgery_info($fg)]);
+        // no break
+    case 'forge_cancel':
+        // Rechner verlassen: Hat die Arbeit am Werkstück noch nicht begonnen, gibt die Resource das Material zurück
+        $fg = forgery_by_session($in('session'), false);
+        if (!$fg || $fg['license'] !== mb_substr($in('license'), 0, 190)) {
+            respond(['ok' => false, 'error' => 'Sitzung nicht gefunden.']);
+        }
+        if ($fg['status'] === 'session') {
+            update('forgeries', (int) $fg['id'], ['status' => 'aborted']);
+        }
+        respond(['ok' => true] + forgery_bench_state($fg));
         // no break
     case 'forge_alert':
         respond(['ok' => true, 'notified' => forgery_enabled() ? forgery_alert($in('street')) : 0]);

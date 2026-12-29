@@ -75,6 +75,7 @@ require __DIR__ . '/rescue.php';
 require __DIR__ . '/fitness.php';
 require __DIR__ . '/laws.php';
 require __DIR__ . '/forgery.php';
+require __DIR__ . '/forgery_bench.php';
 require __DIR__ . '/hack.php';
 require __DIR__ . '/hackgx.php';
 require __DIR__ . '/hackshell.php';

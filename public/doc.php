@@ -30,7 +30,7 @@ if ($doc['type'] === 'au' && $copy === '') {
 }
 $html = render_document($doc, ['copy' => $copy] + ($forged ? ['no_addenda' => true] : []));
 if ($forged) {
-    $html = '<div class="' . e(forgery_flaw_class((int) $forged['quality'])) . '">' . $html . '</div>';
+    $html = forgery_wrap($forged, $html);
 }
 // Karten (Dienstausweis): Vorder- und Rückseite als drehbare Karte statt Blatt
 $card = doc_is_card($doc) && !isset($_GET['flat']);
@@ -64,6 +64,7 @@ header('Cache-Control: private, max-age=60');
     .card3d .paper.idcard { margin: 0; box-shadow: none; }
     .card3d .edge { position: absolute; inset: .3px; border-radius: 3.2mm; background: #cfd5d9; }
     .card3d.leather .edge { background: #15100d; } .card3d.pass .edge { border-radius: 2.2mm; background: #e9e4d6; }
+    .card3d.cut .edge, .card3d.cut .face::after { display: none; }
     .card-shadow { position: absolute; inset: 4% 3%; border-radius: 6mm; background: rgba(0, 0, 0, .55); filter: blur(16px); transform: translate3d(calc(var(--lx, 0) * -10px), 14px, -30px); opacity: var(--shade, 1); }
     /* Lichtreflex wandert mit der Neigung über die Oberfläche */
     .card3d .face::after { content: ''; position: absolute; inset: 0; border-radius: 3.2mm; pointer-events: none;
@@ -87,8 +88,13 @@ header('Cache-Control: private, max-age=60');
     (function () {
         var card = document.getElementById('card'), src = document.getElementById('src');
         var front = src.querySelector('.paper.idcard.front') || src.querySelector('.paper'), back = src.querySelector('.paper.idcard.back');
-        if (front) { card.querySelector('.face.front').appendChild(front); }
-        if (back) { card.querySelector('.face.back').appendChild(back); } else { card.querySelector('.face.back').remove(); }
+        // Fälschung: Hülle mit den Mängeln mitnehmen, die sonst beim Umhängen verloren ginge
+        var flaws = src.querySelector('.forged'), filter = src.querySelector('svg[data-fx]');
+        function put(side, paper) { var box = flaws ? flaws.cloneNode(false) : paper; if (flaws) { box.appendChild(paper); } card.querySelector('.face.' + side).appendChild(box); }
+        if (filter) { document.body.appendChild(filter); }
+        if (flaws && flaws.classList.contains('fx-cut')) { card.classList.add('cut'); }
+        if (front) { put('front', front); }
+        if (back) { put('back', back); } else { card.querySelector('.face.back').remove(); }
         ['leather', 'pass'].forEach(function (c) { if (front && front.classList.contains(c)) { card.classList.add(c); } });
         var ry = 0, rx = 0, base = 0, hx = 0, hy = 0, start = null, moved = 0, scale = 1, sharp = 1.25;
         function fit() {
