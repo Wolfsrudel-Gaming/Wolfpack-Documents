@@ -39,6 +39,7 @@ return [
         'person_label' => 'Hauptbeteiligte Person',
         'sig_caption' => 'Berichtende/r Beamte/r',
         'seal' => '',
+        'headings' => ['datum' => 'Vorfall', 'beteiligte' => 'Beteiligte und Hergang', 'beweise' => 'Beweise und Stand'],
     ],
     'pd_ermittlung' => [
         'style' => 'police',
@@ -161,6 +162,7 @@ return [
         'person_label' => 'Unfallbeteiligte Person',
         'sig_caption' => 'Unfallaufnehmende/r Beamte/r',
         'seal' => '',
+        'headings' => ['datum' => 'Unfall', 'beteiligte' => 'Beteiligte und Hergang', 'ursache' => 'Ursache und Maßnahmen'],
     ],
     'us_citation' => [
         'style' => 'police',
@@ -196,12 +198,13 @@ return [
         'color' => '#0d4a6b',
         'numbered' => true,
         'sections' => false,
-        'blocks' => ['notice', 'receipt'],
+        'blocks' => ['notice', 'tearoff'],
         'notice' => 'Die Herausgabe des Fahrzeugs erfolgt nur gegen polizeiliche Freigabe, gültigen Führerschein und Zulassungsnachweis. Abschlepp- und Verwahrgebühren trägt die Halterin bzw. der Halter.',
         'copies' => ['Weiß – Aktenstelle (Records)', 'Gelb – Abschleppunternehmen', 'Rosa – Halter/in'],
         'person_label' => 'Halter/in bzw. Fahrer/in',
         'sig_caption' => 'Verwahrung anordnende/r Beamte/r',
         'seal' => '',
+        'headings' => ['datum' => 'Ort und Zeit', 'fahrzeug' => 'Fahrzeug', 'grund' => 'Sicherstellung'],
     ],
 
     // ================================================================ Polizei – Erlaubnisse
@@ -214,7 +217,7 @@ return [
         'color' => '#5c4a12',
         'numbered' => true,
         'sections' => false,
-        'blocks' => ['notice', 'photo', 'thumbprint'],
+        'blocks' => ['validbox', 'notice', 'photo', 'thumbprint'],
         'notice' => 'Auch mit dieser Erlaubnis ist das Führen einer Waffe in Gerichten, Schulen, Regierungsgebäuden sowie unter Alkohol- oder Drogeneinfluss verboten.',
         'person_label' => 'Erlaubnisinhaber/in',
         'sig_caption' => 'Für die Behördenleitung (Chief of Police)',

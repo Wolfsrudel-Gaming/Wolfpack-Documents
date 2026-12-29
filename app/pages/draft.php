@@ -26,6 +26,10 @@ if (is_post()) {
             redirect(url('draft', ['id' => $id]));
         }
         require_active_patient($patient);
+        if ($p = identity_problem($type['key'], $patient, $data)) { // Lizenz seit dem Einreichen gesperrt?
+            flash('error', $p);
+            redirect(url('draft', ['id' => $id]));
+        }
         // Fall darf inzwischen abgeschlossen sein – die Zuordnung bleibt trotzdem erhalten
         $docId = issue_document($type, $patient, $case, $data, $author, $me, (string) $draft['signature']);
         q('DELETE FROM document_drafts WHERE id = ?', [$id]);

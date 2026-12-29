@@ -106,7 +106,7 @@ function doc_region_grant_permissions(): int
 {
     $n = 0;
     $all = document_types_all();
-    foreach (document_types_us_only() as $key => $t) {
+    foreach (array_filter($all, fn($t) => ($t['region'] ?? '') === 'us') as $key => $t) {
         $like = (string) ($t['like'] ?? '');
         if ($like === '' || (($all[$like]['role'] ?? null) !== ($t['role'] ?? ''))) {
             continue; // nur Ränge, die eine Art derselben Rolle ausstellen dürfen

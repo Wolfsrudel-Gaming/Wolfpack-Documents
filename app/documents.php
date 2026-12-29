@@ -518,7 +518,7 @@ function document_types_all(): array
         ],
     ];
 
-    $types = array_merge($types, document_types_extra(), document_types_medical(), document_types_factions(), document_types_us_only());
+    $types = array_merge($types, document_types_extra(), document_types_medical(), document_types_factions(), document_types_us_only(), document_types_identity());
     // Vorlagenset: Arten nur für ein Set ausblenden, im US-Set Bezeichnungen, Felder und Vorlagen auf Englisch
     $types = doc_types_us_apply($types, $region);
     foreach (custom_doc_types() as $row) {

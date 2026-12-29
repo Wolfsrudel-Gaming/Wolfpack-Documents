@@ -35,6 +35,12 @@ mit Tinteneffekt, handschriftliche Unterschrift, Barcode und QR-Code zur Echthei
 | OB | Operationsbericht | A4-Formular mit OP-Team, Zeiten, OPS, Verlauf | Arzt |
 | EW | Aufklärung und Einwilligung | A4 mit Risiken, Alternativen, Unterschrift Patient/in und Zeuge | Arzt |
 | DA | Dienstausweis | Scheckkarte (Vorder-/Rückseite) mit Foto/Initialen, Barcode, Hologramm | Personal |
+| DM | Dienstmarke im Lederetui (Stern, Schild oder Malteserkreuz je Behörde, Gold/Silber) | Etui, Vorder-/Rückseite | Personal |
+| BA | Besucherausweis | Umhängeausweis hochkant | alle |
+| PA, FS, RP, AT, LK, SB, PR | Personalausweis, Führerschein, Reisepass, Aufenthaltstitel, Lizenzkarte (Boot, Flug, Hubschrauber, Taxi, Angeln), Schwerbehinderten- und Presseausweis | Karte / Passbuch / Umhängeausweis | Verwaltung |
+| WK | Waffenschein-Karte | Scheckkarte | Polizei |
+| AA | Anwaltsausweis | Scheckkarte | Justiz |
+| KV, NA, OS | Krankenversicherungskarte, Notfallausweis, Organspendeausweis | Scheckkarte | Medizin |
 | BU | Beförderungs-/Ernennungs-/Ehrenurkunde | A4-Urkunde mit Goldrahmen und Siegel | Personal |
 | AN | Ausbildungs-/Qualifikationsnachweis | A4-Zertifikat | Personal |
 | AM | Abmahnung / Ermahnung | A4-Brief mit Empfangsbestätigung | Personal |

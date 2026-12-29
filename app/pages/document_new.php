@@ -14,6 +14,7 @@ if ($draft && !draft_editable($draft)) {
 
 $typeKey = $draft ? $draft['type'] : (string) ($_GET['type'] ?? post('type', ''));
 $type = $typeKey !== '' ? doc_type($typeKey) : null;
+$type = $type ? id_access_form($type) : null; // Dienstausweis: Zugangsberechtigungen der Fraktion
 $patientId = $draft ? (int) $draft['patient_id'] : (int) ($_GET['patient'] ?? post('patient_id', 0));
 $patient = $patientId ? fone('patients', (int) $patientId) : null;
 // Dokument aus einer Fallakte heraus (Patient und Felder werden übernommen)
@@ -200,6 +201,9 @@ if (is_post()) {
         }
         if (!empty($data['au_since']) && !empty($data['au_until']) && $data['au_until'] < $data['au_since']) {
             $errors[] = 'Das Ende der Arbeitsunfähigkeit liegt vor dem Beginn.';
+        }
+        if ($p = identity_problem($type['key'], $patient, $data)) {
+            $errors[] = $p;
         }
         if ($type['key'] === 'rechnung') {
             $errors = array_merge($errors, invoice_item_errors($data));

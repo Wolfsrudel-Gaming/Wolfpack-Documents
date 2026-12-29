@@ -15,6 +15,9 @@ $used = custom_used_fields($body);
 if ($cfg['caption'] === true) {
     $used[] = 'aktenzeichen'; // steht im Rubrum
 }
+// Zeiten und Gültigkeit stehen im eigenen Block, nicht noch einmal im Raster
+$used = array_merge($used, in_array('times', (array) $cfg['blocks'], true) ? array_keys((array) ($cfg['times'] ?? [])) : [], in_array('validbox', (array) $cfg['blocks'], true) ? [(string) ($type['valid'] ?? '')] : []);
+$ids = array_values(array_intersect((array) $cfg['blocks'], ['photo', 'thumbprint']));
 $sigFields = array_values(array_filter($fields, fn($f) => ($f['type'] ?? '') === 'signature'));
 $n = 0;
 $pleading = in_array($cfg['style'], ['court', 'pleading'], true);
@@ -27,15 +30,15 @@ echo us_paper_open($doc, $draft, $classes);
     <?= us_header($doc, $cfg, $type) ?>
     <?= us_blocks(array_values(array_intersect((array) $cfg['blocks'], ['confidential'])), $doc, $cfg) ?>
     <?= us_person_block($doc, $cfg, $n) ?>
-    <?= us_blocks(array_values(array_intersect((array) $cfg['blocks'], ['validbox', 'times'])), $doc, $cfg) ?>
+    <?= us_blocks(array_values(array_intersect((array) $cfg['blocks'], ['triage', 'validbox', 'times'])), $doc, $cfg) ?>
     <?php if (!empty($cfg['order_before'])): ?><?= us_blocks(['order'], $doc, $cfg) ?><?php endif; ?>
     <?php if ($body !== '' && empty($cfg['body_after'])): ?><div class="us-prose prose"><?= custom_render_body($body, $doc, $fields) ?></div><?php endif; ?>
     <?= us_blocks(array_values(array_intersect((array) $cfg['blocks'], empty($cfg['order_before']) ? ['miranda', 'order', 'notice', 'hipaa'] : ['miranda', 'notice', 'hipaa'])), $doc, $cfg) ?>
     <?= us_fields($fields, $d, $cfg, $n, $used) ?>
     <?php if ($body !== '' && !empty($cfg['body_after'])): ?><div class="us-prose prose"><?= custom_render_body($body, $doc, $fields) ?></div><?php endif; ?>
     <?= us_blocks(array_values(array_intersect((array) $cfg['blocks'], ['oath', 'notice2'])), $doc, $cfg) ?>
-    <?php if (array_intersect((array) $cfg['blocks'], ['thumbprint', 'photo'])): ?><div class="us-idrow"><?= us_blocks(array_values(array_intersect((array) $cfg['blocks'], ['photo', 'thumbprint'])), $doc, $cfg) ?></div><?php endif; ?>
-    <?= us_signatures($doc, $cfg, $sigFields) ?>
+    <?php if ($ids): ?><div class="us-sigrow"><?= us_signatures($doc, $cfg, $sigFields) ?><div class="us-idrow"><?= us_blocks($ids, $doc, $cfg) ?></div></div>
+    <?php else: ?><?= us_signatures($doc, $cfg, $sigFields) ?><?php endif; ?>
     <?= us_blocks(array_values(array_intersect((array) $cfg['blocks'], ['review', 'receipt', 'tearoff'])), $doc, $cfg) ?>
 </div>
 <?= us_footer($doc, $cfg, $type) ?>

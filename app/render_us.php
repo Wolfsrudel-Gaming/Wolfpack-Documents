@@ -155,7 +155,8 @@ function us_header(array $doc, array $cfg, array $type = []): string
                 <div class="us-label"><span class="us-label-cap"><?= e(dt('Patientenetikett')) ?></span>
                     <div><b><?= e($p ? patient_name($p, true) : dt('UNBEKANNTE PERSON')) ?></b></div>
                     <div><?= e(dt('geb. am')) ?> <?= e(fmt_date($p['dob'] ?? '')) ?> · <?= e(strtoupper((string) ($p['gender'] ?? ''))) ?></div>
-                    <div><?= e(dt('Bürger-ID')) ?> <span class="mono"><?= e($p['citizen_id'] ?? '') ?></span></div></div>
+                    <div><?= e(dt('Bürger-ID')) ?> <span class="mono"><?= e($p['citizen_id'] ?? '') ?></span></div>
+                    <div><?php if (!empty($p['id'])): ?><?= e(dt('Akten-Nr.')) ?> <span class="mono"><?= e(str_pad((string) $p['id'], 6, '0', STR_PAD_LEFT)) ?></span> · <?php endif; ?><?= e(fmt_date($doc['issued_at'] ?? now())) ?> · <?= e(user_display($doc['issuer_snapshot'] ?? [])) ?></div></div>
             <?php endif; ?>
         </header>
         <div class="us-mtitle"><h1><?= e(mb_strtoupper($title)) ?></h1><?php if ($sub !== ''): ?><small><?= e($sub) ?></small><?php endif; ?><span class="mono"><?= e($number) ?></span></div>
@@ -238,6 +239,17 @@ function us_person_block(array $doc, array $cfg, int &$n): string
 /** Felder als US-Formularraster (nummeriert, Abschnitte mit Buchstaben) oder als Fließtext-Abschnitte. */
 function us_fields(array $fields, array $d, array $cfg, int &$n, array $skip = []): string
 {
+    // Abschnitte für Arten ohne eigene Überschriften: headings => [Feldname => Titel] (Überschrift vor diesem Feld)
+    if (!empty($cfg['headings'])) {
+        $with = [];
+        foreach ($fields as $f) {
+            if (isset($f['name'], $cfg['headings'][$f['name']])) {
+                $with[] = ['type' => 'heading', 'label' => $cfg['headings'][$f['name']]];
+            }
+            $with[] = $f;
+        }
+        $fields = $with;
+    }
     $wmap = ['full' => 'w12', 'half' => 'w6', 'third' => 'w4', 'quarter' => 'w3'];
     $letter = 0;
     $prose = in_array($cfg['style'], ['court', 'pleading', 'gov', 'certificate'], true);
@@ -310,6 +322,18 @@ function us_valid_box(array $doc, array $cfg): string
     return '<div class="us-valid"><span class="fl">' . e(dt('Gültig bis')) . '</span><b>' . ($until !== '' ? e(fmt_date($until)) : e(dt('unbefristet'))) . '</b></div>';
 }
 
+/** Farbige Abreißstreifen des Sichtungsanhängers (START): die gewählte Kategorie ist hervorgehoben. */
+function us_triage_strips(array $doc): string
+{
+    $cur = (string) (($doc['data'] ?? [])['kategorie'] ?? '');
+    $out = '';
+    foreach (['schwarz' => ['Schwarz', 'verstorben / abwartend', '#1a1a1a', '#fff'], 'rot' => ['Rot', 'sofort', '#c4121f', '#fff'], 'gelb' => ['Gelb', 'dringend', '#f2c230', '#111'], 'grün' => ['Grün', 'nicht dringend', '#2e8b3d', '#fff']] as $k => [$t, $s, $bg, $fg]) {
+        $on = mb_stripos($cur, $k) !== false || ($k === 'schwarz' && preg_match('/blau|tot|verstorben/iu', $cur));
+        $out .= '<div class="us-strip' . ($on ? ' on' : '') . '" style="background:' . $bg . ';color:' . $fg . '"><b>' . e(mb_strtoupper(dt($t))) . '</b><span>' . e(dt($s)) . '</span>' . ($on ? '<i>✔</i>' : '') . '</div>';
+    }
+    return '<div class="us-strips">' . $out . '</div>';
+}
+
 /** Zeitleiste für Einsatzberichte: Felder aus $cfg['times'] (Feldname => Beschriftung). */
 function us_times_strip(array $doc, array $cfg): string
 {
@@ -356,6 +380,7 @@ function us_blocks(array $blocks, array $doc, array $cfg): string
             'notice' => implode('', array_map(fn($txt) => '<div class="us-box us-notice"><b>' . e(mb_strtoupper(dt('Wichtiger Hinweis'))) . '</b> ' . e(dt((string) $txt)) . '</div>',
                 (array) ($cfg['notice'] ?? 'Bitte bewahren Sie dieses Dokument sorgfältig auf und legen Sie es auf Verlangen vor.'))),
             'notice2' => implode('', array_map(fn($txt) => '<div class="us-box us-notice"><b>' . e(mb_strtoupper(dt('Erklärung'))) . '</b> ' . e(dt((string) $txt)) . '</div>', (array) ($cfg['notice2'] ?? []))),
+            'triage' => us_triage_strips($doc),
             'validbox' => us_valid_box($doc, $cfg),
             'times' => us_times_strip($doc, $cfg),
             'tearoff' => '<div class="us-tear"><span>✂ ' . e(dt('Hier abtrennen')) . '</span><div class="us-tear-body"><div><span class="fl">' . e(dt('Dokument-Nr.')) . '</span><b class="mono">' . e(doc_code_display((string) ($doc['number'] ?? ''))) . '</b></div><div><span class="fl">' . e(dt('Datum')) . '</span>' . e(fmt_date($doc['issued_at'] ?? now())) . '</div><div><span class="fl">' . e(dt('Empfang bestätigt (Unterschrift)')) . '</span><span class="us-line"></span></div></div></div>',

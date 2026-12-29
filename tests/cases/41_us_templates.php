@@ -39,8 +39,8 @@ check(tval("SELECT value FROM settings WHERE name = 'doc_region'") === 'us', 'US
 
 $german = '/[äöüÄÖÜß]|\b(und|oder|der|die|das|nicht|Datum|Unterschrift|Uhrzeit|Anschrift|Geburtsdatum|Bescheinigung|Ausgestellt|Seite|Blatt|Arzt|Ärztin|Patient\/in|Behörde|Aktenzeichen|Bürger-ID|gültig|bis|vom|am|im|für|mit|von|zur|zum|ja|nein)\b/u';
 $sampleNames = [];
-foreach (tdb()->query('SELECT first_name, last_name FROM patients UNION SELECT name, title FROM users')->fetchAll() as $r) {
-    foreach ($r as $v) {
+foreach (tdb()->query('SELECT first_name, last_name, address FROM patients UNION SELECT name, title, department FROM users')->fetchAll(PDO::FETCH_NUM) as $r) {
+    foreach ([...$r, ...array_map(fn($v) => mb_strtoupper((string) $v), $r)] as $v) { // auf Ausweisen in Großbuchstaben
         if (mb_strlen((string) $v) > 2) {
             $sampleNames[] = (string) $v;
         }

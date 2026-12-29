@@ -127,6 +127,7 @@ function issue_document(array $type, ?array $patient, ?array $case, array $data,
     }
     $data['_region'] = doc_region(); // Gestaltung (deutsch/US) und Sprache bleiben beim Dokument
     $data['_lang'] = doc_lang();
+    $data = identity_prepare((string) $type['key'], $patient, $data); // Ausweise: feste Kartennummer
     // Foto-URL (z. B. Dienstausweis): Bild herunterladen und fest im Dokument speichern
     $fieldNames = array_column($type['fields'] ?? [], 'name');
     if (in_array('photo_file', $fieldNames, true) && empty($data['photo_file']) && preg_match('#^https?://#i', (string) ($data['photo'] ?? ''))) {
@@ -198,6 +199,7 @@ function issue_document(array $type, ?array $patient, ?array $case, array $data,
     rescue_document_issued($id, $type['key'], $data, (int) $issuer['id']); // Flugbericht → Flugbuch
     fitness_document_issued($id, $type['key'], $data, $patient, $issuer, $liveSignature); // Einsatztauglichkeit → Dienststelle
     law_document_issued($id, $type, $data, $patient, $issuer); // Kanzlei: Schriftsatz einreichen
+    identity_document_issued($id, $type['key'], $data, $patient, $issuer); // Führerschein → Lizenzregister
     integration_document_event('document.issued', $id); // angebundene Skripte (ohne Personendaten bei Rettungsdienst/Kanzlei)
     if (!empty($data['_dispatch'])) {
         q('UPDATE dispatch_incidents SET document_id = ? WHERE id = ? AND faction_id = ?', [$id, (int) $data['_dispatch'], fid()]);

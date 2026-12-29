@@ -337,13 +337,13 @@ ob_start(); ?>
 </section>
 <?php endif; ?>
 
-<?php if ($doc['type'] === 'dienstausweis' && empty($doc['data']['photo_file']) && ($doc['data']['photo'] ?? '') !== '' && remote_image_error((string) $doc['data']['photo']) === '' && can('documents.issue.dienstausweis')): ?>
+<?php if (doc_is_card($doc) && empty($doc['data']['photo_file']) && ($doc['data']['photo'] ?? '') !== '' && remote_image_error((string) $doc['data']['photo']) === '' && can('documents.issue.' . $doc['type'])): ?>
     <form method="post" class="flash warn no-print inline-form"><?= csrf_field() ?>Das Foto ist nur verlinkt. <button class="btn small" name="action" value="embed_photo">Foto herunterladen und im Ausweis speichern</button></form>
 <?php endif; ?>
-<?php if ($doc['type'] === 'dienstausweis' && empty($doc['data']['photo_file']) && ($photoUrl = (string) ($doc['data']['photo'] ?? '')) !== '' && ($photoErr = remote_image_error($photoUrl)) !== ''): ?>
+<?php if (doc_is_card($doc) && empty($doc['data']['photo_file']) && ($photoUrl = (string) ($doc['data']['photo'] ?? '')) !== '' && ($photoErr = remote_image_error($photoUrl)) !== ''): ?>
     <div class="flash warn no-print">Das Foto konnte vom Server nicht geladen werden (<?= e($photoErr) ?>). Im Browser ist es evtl. sichtbar, beim „Als Bild speichern“ und im Spiel fehlt es dann.
-        Am sichersten: Ausweis neu ausstellen und das Foto <strong>hochladen</strong> statt eine URL anzugeben<?= can('documents.issue.dienstausweis') ? ' – <a href="' . e(url('document_new', ['type' => 'dienstausweis', 'from' => $id])) . '">als Vorlage verwenden</a>' : '' ?>.
-        <?php if (can('documents.issue.dienstausweis')): ?><form method="post" class="inline"><?= csrf_field() ?><button class="btn small" name="action" value="embed_photo">Erneut versuchen</button></form><?php endif; ?></div>
+        Am sichersten: Ausweis neu ausstellen und das Foto <strong>hochladen</strong> statt eine URL anzugeben<?= can('documents.issue.' . $doc['type']) ? ' – <a href="' . e(url('document_new', ['type' => $doc['type'], 'from' => $id])) . '">als Vorlage verwenden</a>' : '' ?>.
+        <?php if (can('documents.issue.' . $doc['type'])): ?><form method="post" class="inline"><?= csrf_field() ?><button class="btn small" name="action" value="embed_photo">Erneut versuchen</button></form><?php endif; ?></div>
 <?php endif; ?>
 <div class="doc-stage" id="doc-stage"><?= $html ?></div>
 <?php $cited = law_refs_in(implode("\n", array_filter(array_map(fn($v) => is_scalar($v) ? (string) $v : '', (array) $doc['data'])))); if ($cited): ?>
