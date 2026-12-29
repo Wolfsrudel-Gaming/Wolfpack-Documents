@@ -43,6 +43,22 @@
     description = 'Unbedrucktes Papier mit Guillochen und Wasserzeichen. Woher hast du das?',
 },
 
+['forgery_card'] = {
+    label = 'Kartenrohling mit Chip',
+    weight = 10,
+    stack = true,
+    close = true,
+    description = 'Blanke Kunststoffkarte, wie sie Behörden für Ausweise verwenden.',
+},
+
+['forgery_foil'] = {
+    label = 'Hologrammfolie',
+    weight = 5,
+    stack = true,
+    close = true,
+    description = 'Schillernde Sicherheitsfolie mit Sternmuster. Auf dem freien Markt gibt es die nicht.',
+},
+
 ['forgery_ink'] = {
     label = 'Spezialtoner',
     weight = 250,

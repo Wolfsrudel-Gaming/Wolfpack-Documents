@@ -27,6 +27,8 @@ const INTEGRATION_SCOPES = [
     'alerts.write'   => ['Benachrichtigungen senden', 'Meldung an die Glocke der Mitglieder einer Fraktion'],
     'requests.write' => ['Behördenanfragen stellen', 'Anfrage von einer Fraktion an eine andere'],
     'laws.read'      => ['Gesetzbuch lesen', 'Paragraphen mit Strafmaß'],
+    'forgeries.read'  => ['Fälschungen: Stufen abfragen', 'Fälschbare Dokumentarten, Stufen und Felder; Ereignis forgery.created (sonst nie sichtbar)'],
+    'forgeries.write' => ['Fälschungen anlegen', 'Gefälschte Dokumente erstellen oder den Fälscherrechner öffnen – nur für Crime-Skripte'],
     'events.read'    => ['Ereignisse empfangen', 'Ereignisse abrufen (events) bzw. per Webhook zugestellt bekommen'],
 ];
 
@@ -39,6 +41,7 @@ const INTEGRATION_EVENTS = [
     'request.created'  => 'Behördenanfrage gestellt',
     'request.answered' => 'Behördenanfrage beantwortet/abgelehnt',
     'bill.paid'        => 'Rechnung im Spiel bezahlt',
+    'forgery.created'  => 'Fälschung gedruckt (nur mit dem Recht forgeries.read)',
     'integration.test' => 'Testereignis',
 ];
 
@@ -53,6 +56,7 @@ const INTEGRATION_ACTIONS = [
     'alert' => 'alerts.write',
     'request_create' => 'requests.write',
     'laws' => 'laws.read',
+    'forgery_options' => 'forgeries.read', 'forgery_create' => 'forgeries.write', 'forgery_session' => 'forgeries.write', 'forgery_result' => 'forgeries.write',
     'events' => 'events.read',
 ];
 
@@ -240,7 +244,10 @@ function integration_events_for(?array $integ, int $since, int $limit = 100): ar
     $where = '(e.faction_id IS NULL OR e.faction_id IN (' . implode(',', $ids) . '))';
     $where .= $integ ? ' AND (e.integration_id IS NULL OR e.integration_id = ' . (int) $integ['id'] . ')' : ' AND e.integration_id IS NULL';
     if (!$integ && game_server_id()) {
-        $where .= ' AND (e.server_id IS NULL OR e.server_id = ' . game_server_id() . " OR e.event NOT IN ('duty.changed'))";
+        $where .= ' AND (e.server_id IS NULL OR e.server_id = ' . game_server_id() . " OR e.event NOT IN ('duty.changed', 'forgery.created'))";
+    }
+    if (!in_array('forgeries.read', integration_scopes($integ), true)) {
+        $where .= " AND e.event NOT LIKE 'forgery.%'"; // Fälschungen dürfen sich nicht über einen Behörden-Bot verraten
     }
     $filter = $integ ? array_values(array_filter(array_map('trim', explode(',', (string) $integ['event_filter'])))) : [];
     $rows = all("SELECT e.* FROM integration_events e WHERE e.id > ? AND $where ORDER BY e.id LIMIT " . max(1, min(500, $limit)), [$since]);

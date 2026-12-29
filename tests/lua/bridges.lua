@@ -1,0 +1,94 @@
+-- Kleine FiveM-Nachbildung: prüft server/medic.lua, server/pug.lua und die Exports in server/forgery.lua ohne Spielserver.
+-- Aufruf aus dem Projektordner: lua5.4 tests/lua/bridges.lua
+local D = 'fivem/sams_tablet/server/'
+local vmt = {}; vmt.__index = vmt
+vmt.__sub = function(a,b) return vector3(a.x-b.x,a.y-b.y,a.z-b.z) end
+vmt.__len = function(a) return math.sqrt(a.x^2+a.y^2+a.z^2) end
+function vector3(x,y,z) return setmetatable({x=x,y=y,z=z}, vmt) end
+local rawtype = type
+type = function(v) if getmetatable(v) == vmt then return 'vector3' end return rawtype(v) end
+local handlers, threads, timers, my, posts, res = {}, {}, {}, {}, {}, {}
+exportsTbl = {}
+exports = setmetatable({}, { __call = function(_, n, f) my[n] = f end, __index = function(_, r) return exportsTbl[r] end })
+function AddEventHandler(n, f) handlers[n] = handlers[n] or {}; table.insert(handlers[n], f) end
+function RegisterNetEvent(n, f) if f then AddEventHandler(n, f) end end
+function TriggerEvent(n, ...) for _, f in ipairs(handlers[n] or {}) do f(...) end end
+clientEv = {}
+function TriggerClientEvent(n, t, ...) clientEv[#clientEv+1] = { n, t, ... } end
+function CreateThread(f) threads[#threads+1] = coroutine.create(f) end
+function Wait() coroutine.yield() end
+function SetTimeout(_, f) timers[#timers+1] = f end
+function pump() for i = 1, 6 do local t = timers; timers = {}; for _, f in ipairs(t) do f() end
+  for _, c in ipairs(threads) do if coroutine.status(c) == 'suspended' then local ok, e = coroutine.resume(c); if not ok then error(e) end end end end end
+function net(src, n, ...) source = src; TriggerEvent(n, ...); source = nil; pump() end
+function GetResourceState(r) return res[r] or 'missing' end
+players = { [1] = 'Medic', [2] = 'Carl', [3] = 'Cop' }
+function GetPlayerName(s) return players[s] end
+function GetPlayers() return { '1', '2', '3' } end
+function GetPlayerPed(s) return s end
+pos = { [1] = vector3(0,0,0), [2] = vector3(1,0,0), [3] = vector3(2,0,0) }
+function GetEntityCoords(p) return pos[p] end
+function GetPlayerIdentifierByType(s) return 'license:' .. s end
+GlobalState = {}; json = { encode = tostring }; lib = { callback = { register = function() end } }
+Config = { DocumentItem = 'sams_document', Text = setmetatable({}, { __index = function(_, k) return k end }) }
+Api = { post = function(a, b) posts[#posts+1] = { a, b }; return { ok = true, notified = 2, entries = 1, text = 't' } end }
+calls = {}
+function SamsCall(n, p, s) calls[#calls+1] = { n, p, s }; return callResult and callResult(n, p) or { ok = true } end
+sess = { [1] = { token = 'm', user = { faction_kind = 'medical', faction_id = 1 } }, [3] = { token = 'c', user = { faction_kind = 'police', faction_id = 2 } } }
+function SamsSession(s) return sess[s] end
+function SamsNearestMedic() return sess[1] end
+function SamsPlayerData(s) return players[s] and { citizen_id = 'char1:' .. s, first_name = players[s], last_name = 'Test', dob = '01/02/1990', sex = 'm' } end
+dutySet = {}
+function SamsSetDuty(s, on) dutySet[#dutySet+1] = { s, on }; return { ok = true } end
+local n, bad = 0, 0
+local function ok(c, m) n = n + 1; if not c then bad = bad + 1; print('FEHLER: ' .. m) end end
+local function last(a) for i = #posts, 1, -1 do if posts[i][1] == a then return posts[i][2] end end end
+local function count(a) local c = 0; for _, p in ipairs(posts) do if p[1] == a then c = c + 1 end end return c end
+print = print
+dofile(D .. 'medic.lua'); dofile(D .. 'pug.lua'); dofile(D .. 'forgery.lua')
+
+-- alles aus: nichts passiert
+GameConfig = { medic = false, pug = { enabled = false }, factions = { { kind = 'police', jobs = { 'police', 'sheriff' } }, { kind = 'medical', jobs = { 'ambulance' } } } }
+net(2, 'esx:onPlayerDeath', {}); net(2, 'Pug:Prison:Server:Jailed', 2, 'X', {}); ok(#posts == 0, 'ausgeschaltet: keine Meldung')
+ok(my.MedicDeath(2, true).ok == false, 'Export meldet: ausgeschaltet')
+-- Medic
+GameConfig.medic = true; res['pug-ambulancejob'] = 'started'
+net(2, 'hospital:server:SetLaststandStatus', true); net(2, 'hospital:server:SetDeathStatus', true)
+ok(count('sky_death') == 1 and last('sky_death').dead == true and last('sky_death').via == 'Pug Ambulance Job' and last('sky_death').medic_token == 'm', 'Zusammenbruch einmal gemeldet')
+net(2, 'hospital:server:SetLaststandStatus', false); ok(count('sky_death') == 1, 'noch tot: keine Wiederbelebung')
+net(1, 'hospital:server:RevivePlayer', 2); ok(count('sky_death') == 2 and last('sky_death').dead == false, 'Wiederbelebung durch den Medic')
+net(2, 'hospital:server:SetDeathStatus', false); ok(count('sky_death') == 2, 'keine doppelte Wiederbelebung')
+net(3, 'hospital:server:TreatWounds', 2); ok(#calls == 0, 'Polizist ist kein Medic')
+net(1, 'hospital:server:TreatWounds', 2); ok(#calls == 1 and calls[1][1] == 'entry_create' and calls[1][2].citizen_id == 'char1:2' and calls[1][3] == 1, 'Wundversorgung in die Akte')
+pos[2] = vector3(500,0,0); net(1, 'hospital:server:TreatWounds', 2); ok(#calls == 1, 'zu weit weg'); pos[2] = vector3(1,0,0)
+ok(my.MedicMedication(1, 2, 'morphine').ok and last('sky_medication').token == 'm' and last('sky_medication').item == 'morphine', 'Medikament')
+ok(my.MedicVitals(1, 2, { heart_rate = 90 }).ok and last('record_vitals').vitals.heart_rate == 90, 'Vitalwerte')
+ok(my.MedicMedication(2, 1, 'x').ok == false, 'ohne Tablet-Anmeldung nicht')
+-- Pug
+GameConfig.pug = { enabled = true, dispatch = true, prison = true, wanted = true, info = true, duty = true }
+TriggerEvent('Pug:Prison:Server:Jailed', 2, 'CID', { months = 25, charges = { 'Raub', { title = 'Flucht' } } }); pump()
+local p = last('pug_prison'); ok(p.event == 'jailed' and p.months == 25 and p.charges[2] == 'Flucht' and p.citizen_id == 'char1:2', 'Haftantritt')
+TriggerEvent('Pug:Prison:Server:Released', nil, 'CID9', 'time served'); pump(); p = last('pug_prison'); ok(p.event == 'released' and p.citizen_id == 'CID9' and p.reason == 'time served', 'Entlassung offline')
+local disp; res['pug-mdt'] = 'started'; res['pug-doj'] = 'started'
+unit = { onDuty = false }
+exportsTbl['pug-mdt'] = { AddDispatchCall = function(_, d) disp = d end, GetUnitStatus = function(_, s) return s == 3 and unit or nil end, IsOnProbation = function(_, c) return true end, GetLicensePoints = function() return 4 end }
+exportsTbl['pug-doj'] = { HasActiveWarrant = function(_, c) return c == 'char1:2', 7 end }
+ok(my.ForgeryAlert(2, 'Grove Street') == 2 and disp and disp.jobs[2] == 'sheriff' and disp.message:find('Grove') and #(disp.coords - pos[2]) <= 121, 'Alarm als Einsatz, nur ungefähr')
+local info = SamsPugInfo(2, 'char1:2', sess[3].user); ok(info and #info == 3, 'Akte: Haftbefehl, Bewährung, Punkte (Prison fehlt)')
+ok(SamsPugInfo(2, 'char1:2', sess[1].user) == nil, 'Rettungsdienst sieht das nicht')
+pump(); ok(#dutySet == 0, 'erste Beobachtung außer Dienst ändert nichts')
+unit.onDuty = true; pump(); ok(#dutySet == 1 and dutySet[1][1] == 3 and dutySet[1][2] == true, 'Dienstbeginn einmal übernommen')
+unit.onDuty = false; pump(); ok(#dutySet == 2 and dutySet[2][2] == false, 'Dienstende übernommen')
+exportsTbl['pug-mdt'].AddDispatchCall = function() error('kaputt') end; ok(my.ForgeryAlert(2, 'x') == 2, 'Fehler in Pug stoppt uns nicht')
+-- Fälschungen
+local inv, room = {}, true
+exportsTbl.ox_inventory = { CanCarryItem = function() return room end, AddItem = function(_, s, i, c, m) inv[#inv+1] = m; return true end, Search = function() return { { metadata = { sams_token = 'tok' } } } end }
+callResult = function(n) if n == 'forgery_create' then return { ok = true, id = 5, metadata = { label = 'Ausweis' } } end if n == 'forgery_session' then return { ok = true, session = 'S', url = 'U', origin = 'O', types = { 'schreiben' } } end end
+local ev; AddEventHandler('sams:forgeryCreated', function(s, i) ev = { s, i.id } end)
+local r = my.CreateForgery(2, { type = 'schreiben', original = true }); local c = calls[#calls][2]
+ok(r.ok and #inv == 1 and c.person.first_name == 'Carl' and c.holder.name == 'Carl Test' and c.originals[1] == 'tok' and c.original == nil and c.license == 'license:2' and ev[1] == 2 and ev[2] == 5, 'CreateForgery gibt das Item')
+r = my.CreateForgery(nil, { type = 'schreiben' }); ok(r.ok and #inv == 1, 'ohne Spieler nur Daten')
+room = false; ok(my.CreateForgery(2, { type = 'schreiben' }).ok == false, 'kein Platz'); room = true
+ok(my.CreateForgery(99, { type = 'schreiben' }).ok == false, 'unbekannter Spieler')
+r = my.OpenForgery(2, { level = 'hard', quality = 80 }); local e = clientEv[#clientEv]; ok(r.ok and e[1] == 'sams:forge:open' and e[2] == 2 and e[3] == 'U', 'OpenForgery öffnet den Rechner')
+_G.print(('Lua: %d Prüfungen, %d Fehler'):format(n, bad)); os.exit(bad == 0 and 0 or 1)

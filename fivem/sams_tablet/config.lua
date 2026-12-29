@@ -55,6 +55,13 @@ Config.AkteCommand = 'akte'
 -- Absender-Kennung in der Tabelle billing (esx_billing braucht keinen angemeldeten Absender für Society-Rechnungen).
 Config.BillSender = 'sams'
 
+-- Medic-Skript (Einstellungen → Spielserver → „Medic-Skript anbinden“), z. B. Pug Ambulance Job
+Config.MedicName = ''                  -- Name in den Akteneinträgen; leer = von selbst (Pug Ambulance Job bzw. Medic-Skript)
+Config.MedicAutoDeath = true           -- Bewusstlos/Wiederbelebt über die offenen ESX-/qb-ambulancejob-Ereignisse; false = nur über Exports
+
+-- Pug MDT: Einsatz bei einem Fälscher-Alarm (liegt absichtlich nur ungefähr bei der Werkstatt)
+Config.PugDispatch = { title = 'Anonymer Hinweis', message = 'Verdächtige Druckaktivität', code = '10-66', priority = 2, radius = 120 }
+
 -- Andock-Schnittstelle für eigene Resourcen: Ereignisse aus dem Websystem als Server-Events weitergeben
 -- (AddEventHandler('sams:event', function(name, data) … end)). false = keine Abfrage.
 Config.EventRelay = true
@@ -87,6 +94,11 @@ Config.Anim = {
 Config.Text = {
     -- Fälscherwerkstatt
     forgeUse = '[E] Rechner benutzen',
+    forgeChoose = 'Was willst du nachmachen?',
+    forgeNeedsOriginal = 'Echtes Original als Vorlage nötig',
+    forgeTime = 'Arbeitszeit',
+    forgeChecks = 'Prüfungen',
+    forgeDifficulty = { easy = 'leicht', medium = 'mittel', hard = 'schwer', extreme = 'sehr schwer' },
     forgeNothing = 'Hier lässt sich gerade nichts drucken.',
     forgeBusy = 'Du bist schon beschäftigt.',
     forgeCooldown = 'Der Drucker ist noch heiß. Versuch es in %d Minuten wieder.',

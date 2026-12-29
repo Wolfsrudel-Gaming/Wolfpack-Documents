@@ -67,3 +67,5 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.4
       # install/ enthält Schnipsel zum Einfügen in ox_inventory, keine eigenständigen Skripte
       - run: find fivem -name '*.lua' -not -path '*/install/*' -print0 | xargs -0 -n1 luac5.4 -p
+      - name: Brücken zu fremden Skripten nachspielen
+        run: lua5.4 tests/lua/bridges.lua

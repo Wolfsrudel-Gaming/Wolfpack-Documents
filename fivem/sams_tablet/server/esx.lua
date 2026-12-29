@@ -246,6 +246,7 @@ lib.callback.register('sams:akte:lookup', function(src, target)
     local data = Api.post('record_lookup', { token = t.session.token, citizen_id = p.citizen_id, first_name = p.first_name, last_name = p.last_name, dob = p.dob, sex = p.sex })
     if not data then return { error = Config.Text.offline } end
     if not data.ok then return { error = data.error or Config.Text.offline } end
+    if SamsPugInfo then data.pug = SamsPugInfo(tonumber(target), p.citizen_id, t.session.user) end
     return data
 end)
 

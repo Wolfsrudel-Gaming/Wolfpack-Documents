@@ -26,36 +26,17 @@ $typeKey = isset($types[$typeKey]) ? $typeKey : '';
 if ($fid) {
     set_faction_context($fid);
 }
-$type = $typeKey !== '' ? doc_type($typeKey) : null;
+$type = $typeKey !== '' ? id_access_form(doc_type($typeKey)) : null;
 $errors = [];
 $done = $f['status'] === 'done';
+$holder = $type && forgery_has_holder($type);
+$person = $type && forgery_has_person($type);
+$formFields = $type ? forgery_fields($type) : [];
 
 if ($open && is_post() && $type) {
-    $action = (string) post('action');
-    $txt = fn(array $src, string $k, int $max = 120) => mb_substr(trim((string) ($src[$k] ?? '')), 0, $max);
-    $p = is_array($_POST['p'] ?? null) ? $_POST['p'] : [];
-    $i = is_array($_POST['i'] ?? null) ? $_POST['i'] : [];
-    $fields = array_values(array_filter($type['fields'], fn($fl) => ($fl['type'] ?? '') !== 'signature'));
-    [$data, $errors] = collect_fields($fields, is_array($_POST['d'] ?? null) ? $_POST['d'] : []);
-    $data['_region'] = doc_region();
-    $data['_lang'] = doc_lang();
-    $sig = (string) post('sig');
-    $patient = ['first_name' => $txt($p, 'first_name'), 'last_name' => $txt($p, 'last_name'), 'dob' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($p['dob'] ?? '')) ? $p['dob'] : '',
-        'citizen_id' => $txt($p, 'citizen_id', 64), 'gender' => in_array($p['gender'] ?? '', ['m', 'w', 'd'], true) ? $p['gender'] : ''];
-    $issuer = ['name' => $txt($i, 'name'), 'title' => $txt($i, 'title', 40), 'rank_name' => $txt($i, 'rank_name'), 'department' => $txt($i, 'department'),
-        'badge_number' => $txt($i, 'badge_number', 32), 'signature' => preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]+$#', $sig) && strlen($sig) < 300000 ? $sig : '', 'signature_live' => true];
-    if (($type['patient'] ?? '') === 'required' && ($patient['first_name'] === '' || $patient['last_name'] === '')) {
-        $errors[] = 'Name der Person fehlt.';
-    }
-    if ($issuer['name'] === '') {
-        $errors[] = 'Name der ausstellenden Person fehlt.';
-    }
-    update('forgeries', (int) $f['id'], ['type' => $typeKey, 'faction_id' => $fid, 'number' => $f['number'] !== '' && $f['type'] === $typeKey ? $f['number'] : forgery_number($type),
-        'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'patient_snapshot' => json_encode($patient, JSON_UNESCAPED_UNICODE), 'issuer_snapshot' => json_encode($issuer, JSON_UNESCAPED_UNICODE)]);
-    $f = one('SELECT * FROM forgeries WHERE id = ?', [$f['id']]);
-    if ($action === 'print' && !$errors) {
-        update('forgeries', (int) $f['id'], ['status' => 'done', 'done_at' => now()]);
-        $f = one('SELECT * FROM forgeries WHERE id = ?', [$f['id']]);
+    [$f, $errors] = forgery_fill($f, $fid, $typeKey, ['person' => $_POST['p'] ?? [], 'holder' => $_POST['h'] ?? [], 'issuer' => $_POST['i'] ?? [], 'fields' => $_POST['d'] ?? [], 'signature' => $_POST['sig'] ?? '']);
+    if (post('action') === 'print' && !$errors) {
+        $f = forgery_finish($f);
         $done = true;
     }
 }
@@ -63,7 +44,7 @@ $saved = $f['type'] === $typeKey && $typeKey !== '' && $f['data'] !== null;
 $d = $saved ? (json_decode((string) $f['data'], true) ?: []) : [];
 $ps = $saved ? (json_decode((string) $f['patient_snapshot'], true) ?: []) : [];
 $is = $saved ? (json_decode((string) $f['issuer_snapshot'], true) ?: []) : [];
-$link = fn(array $q) => 'forge.php?' . http_build_query(['s' => $session] + $q);
+$hs = is_array($d['_employee'] ?? null) ? $d['_employee'] : [];
 ?><!doctype html>
 <html lang="de">
 <head>
@@ -79,7 +60,8 @@ $link = fn(array $q) => 'forge.php?' . http_build_query(['s' => $session] + $q);
     .forge-wrap { display: grid; grid-template-columns: minmax(320px, 440px) 1fr; gap: 1rem; padding: 1rem; }
     .forge-panel { background: #111a11; border: 1px solid #1f3a1f; border-radius: 6px; padding: .9rem; }
     .forge-panel h2 { color: #8ef08e; font-size: .95rem; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 .6rem; }
-    .forge-panel label, .forge-panel .form-heading { color: #8ef08e; } .forge-panel .form-heading { font-size: .8rem; margin: .8rem 0 .3rem; }
+    .forge-panel label, .forge-panel .form-heading { color: #8ef08e; } .forge-panel .form-heading { font-size: .8rem; margin: 1rem 0 .4rem; padding: 0 0 .25rem; background: none; border: 0; border-bottom: 1px solid #2c4d2c; }
+    .forge-panel .field > *:not(input):not(select):not(textarea):not(.req) { color: #8ef08e; }
     .forge-panel input, .forge-panel select, .forge-panel textarea { background: #050805; color: #c9ffc9; border: 1px solid #2c4d2c; font-family: inherit; }
     .forge-panel .field { margin-bottom: .45rem; } .forge-panel .hint { color: #5a9a5a; }
     .forge-btn { background: #1d3b1d; color: #c9ffc9; border: 1px solid #3d7a3d; padding: .45rem .9rem; border-radius: 4px; cursor: pointer; font-family: inherit; }
@@ -110,11 +92,20 @@ $link = fn(array $q) => 'forge.php?' . http_build_query(['s' => $session] + $q);
     <form method="post" action="forge.php" id="forge-form">
         <input type="hidden" name="s" value="<?= e($session) ?>"><input type="hidden" name="f" value="<?= (int) $fid ?>"><input type="hidden" name="type" value="<?= e($typeKey) ?>"><input type="hidden" name="sig" id="sig" value="<?= e($is['signature'] ?? '') ?>">
         <?php foreach ($errors as $er): ?><p class="forge-err">! <?= e($er) ?></p><?php endforeach; ?>
-        <?php if (($type['patient'] ?? '') !== 'none'): ?>
+        <?php if ($holder): ?>
+        <h3 class="form-heading">Inhaber/in</h3>
+        <div class="field"><label>Vor- und Nachname</label><input name="h[name]" value="<?= e($hs['name'] ?? '') ?>"></div>
+        <div class="field"><label>Rang / Funktion</label><input name="h[rank_name]" value="<?= e($hs['rank_name'] ?? '') ?>"></div>
+        <div class="field"><label>Abteilung</label><input name="h[departments]" value="<?= e($hs['departments'] ?? '') ?>"></div>
+        <div class="field"><label>Dienstnummer</label><input name="h[badge_number]" value="<?= e($hs['badge_number'] ?? '') ?>"></div>
+        <?php endif; ?>
+        <?php if ($person): ?>
         <h3 class="form-heading">Person</h3>
         <div class="field"><label>Vorname</label><input name="p[first_name]" value="<?= e($ps['first_name'] ?? '') ?>"></div>
         <div class="field"><label>Nachname</label><input name="p[last_name]" value="<?= e($ps['last_name'] ?? '') ?>"></div>
         <div class="field"><label>Geburtsdatum</label><input type="date" name="p[dob]" value="<?= e($ps['dob'] ?? '') ?>"></div>
+        <div class="field"><label>Geschlecht</label><select name="p[gender]"><option value="">–</option><?php foreach (['m' => 'männlich', 'w' => 'weiblich', 'd' => 'divers'] as $gk => $gl): ?><option value="<?= $gk ?>"<?= selected($gk, $ps['gender'] ?? '') ?>><?= $gl ?></option><?php endforeach; ?></select></div>
+        <div class="field"><label>Anschrift</label><input name="p[address]" value="<?= e($ps['address'] ?? '') ?>"></div>
         <div class="field"><label>Bürger-ID</label><input name="p[citizen_id]" value="<?= e($ps['citizen_id'] ?? '') ?>"></div>
         <?php endif; ?>
         <h3 class="form-heading">Ausgestellt von</h3>
@@ -124,7 +115,7 @@ $link = fn(array $q) => 'forge.php?' . http_build_query(['s' => $session] + $q);
         <div class="field"><label>Abteilung</label><input name="i[department]" value="<?= e($is['department'] ?? '') ?>"></div>
         <div class="field"><label>Dienstnummer</label><input name="i[badge_number]" value="<?= e($is['badge_number'] ?? '') ?>"></div>
         <h3 class="form-heading">Inhalt</h3>
-        <?php foreach ($type['fields'] as $fl): if (($fl['type'] ?? '') === 'signature') continue; ?>
+        <?php foreach ($formFields as $fl): ?>
             <?php $def = ($fl['default'] ?? '') === 'today' ? date('Y-m-d') : ($fl['default'] ?? ''); ?>
             <div class="field"><?= render_field($fl, $d[$fl['name'] ?? ''] ?? $def) ?></div>
         <?php endforeach; ?>
@@ -140,6 +131,8 @@ $link = fn(array $q) => 'forge.php?' . http_build_query(['s' => $session] + $q);
     <?php else: ?><p class="typing">Vorlage wählen und ausfüllen</p><?php endif; ?>
 </section>
 </div>
+<script src="assets/vendor/qrcode.js?v=<?= e(SAMS_VERSION) ?>"></script>
+<script src="assets/js/document.js?v=<?= e(SAMS_VERSION) ?>"></script>
 <?php endif; ?>
 <script>
 (function () {

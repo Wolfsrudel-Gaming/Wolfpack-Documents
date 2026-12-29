@@ -28,7 +28,7 @@ Bringt **Wolfpack Documents** (Dokumenten- und Aktensystem) ins Spiel:
    Wichtig: `set`, **nicht** `setr` – sonst könnten Spieler den Schlüssel auslesen.
 3. Items aus [`install/ox_inventory_items.lua`](install/ox_inventory_items.lua) in `ox_inventory/data/items.lua` einfügen und alle Bilder aus `install/images/` nach `ox_inventory/web/images/` kopieren. Enthalten sind:
    - **A – Pflicht:** `sams_tablet`, `sams_document`
-   - **B – Fälscherwerkstatt:** `forgery_paper`, `forgery_ink` (nur nötig, wenn Fälschungen eingeschaltet sind)
+   - **B – Fälscherwerkstatt:** `forgery_paper`, `forgery_ink`, `forgery_card`, `forgery_foil` (nur nötig, wenn Fälschungen eingeschaltet sind)
    - **C – Medikamente (optional):** 14 Items passend zum Grundbestand (`sams_ibuprofen600`, `sams_morphin`, `sams_bandage` …). Im Websystem unter *Medikamente & BtM* mit „Standard-Items eintragen“ zuordnen, dann gibt die Apotheke sie bei Rezepten aus. Beim Benutzen spielt eine Animation, das Item wird verbraucht und das Client-Ereignis `sams:medicationTaken(itemName, label)` ausgelöst – die Wirkung regelt euer Medizin-Script.
 4. Bilder aus `install/images/` nach `ox_inventory/web/images/` kopieren.
 5. Tablet an Mitarbeitende ausgeben, z. B. per Admin-Befehl von ox_inventory: `/giveitem <id> sams_tablet 1`.
@@ -122,6 +122,44 @@ Einschalten im Websystem unter *Einstellungen → Spielserver → „Sky Ambulan
 
 Hinweis: Die Vitalwerte stammen aus dem Spiel des Patienten und dienen nur der Dokumentation.
 
+## Medic-Skripte (Pug Ambulance Job und andere)
+
+Einschalten: *Einstellungen → Spielserver → „Medic-Skript anbinden“* (Vorgabe: aus). Läuft gleichzeitig die Sky-Anbindung, meldet nur diese.
+
+**Von selbst** kommen Bewusstlosigkeit und Wiederbelebung an, wenn das Medic-Skript eines dieser offenen Ereignisse weiterführt:
+
+- ESX: `esx:onPlayerDeath`, `esx:onPlayerSpawn`
+- qb-ambulancejob und Ersatzskripte: `hospital:server:SetDeathStatus`, `SetLaststandStatus`, `RevivePlayer`, `TreatWounds` (Letzteres wird als „Wundversorgung“ eingetragen)
+
+Der Anbieter schreibt, dass Pug Ambulance Job die üblichen Exports und Ereignisse von qb-ambulancejob weiterführt. Eine öffentliche Entwicklerdoku gibt es dafür nicht, deshalb bitte einmal auf dem eigenen Server ausprobieren. `Config.MedicAutoDeath = false` schaltet die automatischen Meldungen ab.
+
+**Per Export** (Zeile in die offenen Bridge- oder Config-Dateien des Medic-Skripts, serverseitig):
+
+```lua
+CreateThread(function()
+    exports.sams_tablet:MedicTreatment(medic, patient, { title = 'Schussverletzung versorgt', content = 'Druckverband' })
+    exports.sams_tablet:MedicMedication(medic, patient, 'morphine')   -- Item-Name wie unter Medikamente & BtM
+    exports.sams_tablet:MedicVitals(medic, patient, { heart_rate = 92, systolic = 120, diastolic = 80, spo2 = 97 })
+    exports.sams_tablet:MedicDeath(patient, true)                     -- nur nötig, wenn die Ereignisse oben fehlen
+end)
+```
+
+`medic` und `patient` sind Spieler-IDs. Der Medic muss am Tablet angemeldet sein. Der Name in den Akteneinträgen lässt sich mit `Config.MedicName` ändern.
+
+## Pug Development (Polizei, MDT, Prison, DOJ)
+
+Einschalten: *Einstellungen → Spielserver → „Pug Development anbinden“* (Vorgabe: aus), jede Funktion einzeln schaltbar. Genutzt werden nur Schnittstellen aus der [Doku von Pug](https://pugdocuments.gitbook.io/pug-development/scripts/police-job). Fehlt eine Resource, passiert nichts.
+
+| Pug-Resource | Was passiert |
+|---|---|
+| `pug-prison` | Haftantritt, Entlassung und Ausbruch stehen im Haftbuch und in der Akte der gewählten Polizeibehörde. Bei Ausbruch wird eine Fahndung ausgeschrieben, beim nächsten Haftantritt wird sie geschlossen. |
+| `pug-mdt` | Der Alarm einer Fälscherwerkstatt erscheint als Einsatz. Die Position ist absichtlich ungenau (`Config.PugDispatch.radius`). |
+| `pug-mdt` | `/akte` zeigt Polizei und Justiz zusätzlich Bewährung und Führerscheinpunkte. |
+| `pug-doj` | `/akte` zeigt einen offenen Haft- oder Durchsuchungsbefehl. |
+| `pug-mdt` | Auf Wunsch wird der Dienst aus dem Pug MDT übernommen (eigener Schalter, Vorgabe: aus). |
+
+Nicht angebunden, weil die Doku dafür keine ausreichende Schnittstelle beschreibt: Strafzettel, BOLOs sowie Patientenkarten und Berichte aus dem Pug MDT.
+
 ## Leitstelle tetrascript (tetra-core)
 
 Wolfpack Documents und tetrascript sind zwei eigenständige Systeme. Jedes läuft allein; `sams_tablet` hat **keine** Abhängigkeit zu tetra-core, und Wolfpack Documents bringt tetrascript weder mit noch installiert oder startet es. Die Verbindung entsteht nur, wenn beide auf dem Server laufen **und** sie ausdrücklich eingeschaltet wird: *Einstellungen → Spielserver → „Leitstelle tetrascript anbinden“* (Vorgabe: aus). Je Fraktion wird die Organisation der Leitstelle eingetragen (Vorgabe: Feuerwehr `fire`, Rettungsdienst `ems`, Polizei `police`).
@@ -136,18 +174,33 @@ Wolfpack Documents und tetrascript sind zwei eigenständige Systeme. Jedes läuf
 Damit die Echtheitsprüfung im RP etwas bringt, können Kriminelle Dokumente fälschen. Einschalten und einstellen nur im Websystem unter *Administration → Fälschungen* (Hauptadministrator, Vorgabe: aus).
 
 - **Werkstätten** sind geheime Orte (Rechner mit Drucker als Prop, keine Kartenmarkierung), angelegt im Websystem – am einfachsten im Spiel mit „Aktuelle Position übernehmen“.
-- **Hürden** (alle serverseitig geprüft):
-  1. Verbrauchsmaterial (z. B. `forgery_paper`, `forgery_ink` – Items selbst in ox_inventory anlegen, siehe unten). Es ist auch bei misslungenem Druck weg.
-  2. Echtes Original als Vorlage im Inventar (nur echte Dokumente zählen).
+- **Schwierigkeitsstufen**: vier Stufen (Einfach, Mittel, Schwer, Ausweise), jede mit eigenen Hürden. Im Websystem wird jeder Dokumentart eine Stufe oder „nicht fälschbar“ zugeordnet. Vorschlag: Briefe und Verträge einfach, Bescheinigungen mittel, Urkunden und Rezepte schwer, Ausweise am schwersten.
+- **Ablauf am Rechner**: Stufe wählen (das Menü zeigt Material und Bestand), arbeiten, ausfüllen, drucken.
+- **Hürden je Stufe** (Material, Abstand, Arbeitszeit und Abklingzeit prüft der Server, die Originale das Websystem):
+  1. Verbrauchsmaterial (`forgery_paper`, `forgery_ink`, für Ausweise `forgery_card` und `forgery_foil`). Es ist auch bei misslungenem Druck weg.
+  2. Echtes Original als Vorlage im Inventar (nur echte Dokumente derselben Art zählen).
   3. Geschicklichkeitsprüfungen (ox_lib `skillCheck`); ihr Anteil ergibt die Qualität.
   4. Arbeitszeit (Fortschrittsbalken, abbrechbar).
   5. Abklingzeit je Spieler.
   6. Alarm-Risiko: anonymer Hinweis an die Polizei im Websystem, dazu das Server-Event `sams:forgeryAlert(src, coords, street)` für eigene Dispatch-Skripte.
-- Danach öffnet sich der **Fälscherrechner**: Behörde und Vorlage wählen, Person, Aussteller, Inhalt und Unterschrift eintragen, Vorschau, Drucken. Das Blatt ist ein normales `sams_document`-Item.
-- Die Fälschung sieht echt aus, aber ihr **Prüfcode existiert nicht** – die Echtheitsprüfung meldet „Kein Dokument gefunden … wahrscheinlich eine Fälschung“. Je schlechter die Qualität, desto mehr **sichtbare Mängel**: Unter 85 % fehlt die Mikroschrift am unteren Rand (echtes Sicherheitsmerkmal), unter 60 % stimmen Farben und Stempel nicht, unter 35 % auch Schrift, Papier und QR-Code.
+  7. Höchste Qualität und Mindestqualität: Bei schweren Stufen ist nie alles perfekt, und unter der Mindestqualität misslingt der Druck.
+- Im **Fälscherrechner** trägt man Behörde, Vorlage, Person bzw. Inhaber/in, Aussteller, Inhalt und Unterschrift ein. Das Blatt ist ein normales `sams_document`-Item.
+- Die Fälschung sieht echt aus, aber ihr **Prüfcode existiert nicht** – die Echtheitsprüfung meldet „Kein Dokument gefunden … wahrscheinlich eine Fälschung“. Je schlechter die Qualität, desto mehr **sichtbare Mängel**: Unter 85 % fehlt die Mikroschrift am unteren Rand (echtes Sicherheitsmerkmal), unter 60 % stimmen Farben und Stempel nicht (bei Karten bleibt die Hologrammfolie stumpf), unter 35 % auch Schrift, Papier und QR-Code.
 - Gefälschte Rezepte lassen sich in der Apotheke nicht automatisch einlösen.
+- **Ältere `sams_tablet` (vor 1.13.0)** kennen keine Stufen. Sie arbeiten mit den Hürden der Stufe „Mittel“ und können nur einfache und mittlere Dokumente drucken.
 
-Die Material-Items `forgery_paper` und `forgery_ink` (mit Bildern) liegen in [`install/ox_inventory_items.lua`](install/ox_inventory_items.lua), Abschnitt B.
+Die Material-Items (mit Bildern) liegen in [`install/ox_inventory_items.lua`](install/ox_inventory_items.lua), Abschnitt B.
+
+**Eigenes Crime-Skript andocken** (eigener Ort, eigenes Minispiel, ganz ohne Werkstatt):
+
+```lua
+exports.sams_tablet:OpenForgery(source, { level = 'extreme', quality = 82 })     -- Fälscherrechner öffnen, Spieler füllt selbst aus
+exports.sams_tablet:CreateForgery(source, { type = 'attest', quality = 70, issuer = { name = 'Dr. Karl Kopie' }, fields = { … } })
+exports.sams_tablet:GetForgeryOptions('attest')                                 -- Stufen, Hürden und Felder
+AddEventHandler('sams:forgeryCreated', function(source, info) end)
+```
+
+Alle Felder und Beispiele: [`docs/API.md`](../../docs/API.md), Abschnitt 6.
 
 ## Dienstausweis als Karte
 

@@ -1,5 +1,5 @@
 <?php
-// Dokumentenfälschung: aus bis zur Freischaltung, Hürden (Original), Fälscherrechner, Echtheitsprüfung schlägt fehl, Mängel je Qualität
+// Dokumentenfälschung: aus bis zur Freischaltung, Schwierigkeitsstufen je Dokumentart, Hürden (Original), Fälscherrechner, Echtheitsprüfung schlägt fehl, Mängel je Qualität
 $set = function (string $k, string $v): void {
     texec('DELETE FROM settings WHERE name = ?', [$k]);
     texec('INSERT INTO settings (name, value) VALUES (?, ?)', [$k, $v]);
@@ -13,16 +13,29 @@ $admin = (new Client(TEST_BASE))->login('admin');
 $admin->get('/index.php?p=factions');
 $admin->post('/index.php?p=factions', ['action' => 'switch', 'faction_id' => '1']);
 $admin->get('/index.php?p=forgery');
-check($admin->status === 200 && $admin->has('Schalter und Hürden'), 'Adminseite Fälschungen');
+check($admin->status === 200 && $admin->has('Schwierigkeitsstufen') && $admin->has('Was ist wie schwer?'), 'Adminseite Fälschungen');
 check((new Client(TEST_BASE))->login('arzt')->get('/index.php?p=forgery')->status === 403, 'Nur für den Hauptadministrator');
-$admin->post('/index.php?p=forgery', ['action' => 'settings', 'enabled' => '1', 'materials' => 'forgery_paper:2, forgery_ink', 'original' => '1', 'duration' => '60', 'cooldown' => '30',
-    'checks' => '4', 'difficulty' => 'hard', 'alert' => '100', 'types[]' => ['attest', 'au']]);
+// Vor 1.45 gab es einen Satz Hürden für alles: gilt als „Mittel“ weiter, die gewählten Arten bekommen vorgeschlagene Stufen
+foreach (['forgery_enabled' => '1', 'forgery_checks' => '9', 'forgery_materials' => 'altes_papier:3', 'forgery_types' => 'attest,schreiben,gov_ausweis,rezept'] as $k => $v) {
+    $set($k, $v);
+}
+[, $cfg] = api('game_config', []);
+$old = array_column($cfg['forgery']['levels'], null, 'key');
+check(array_keys($old) === ['easy', 'medium', 'hard', 'extreme'] && $old['medium']['checks'] === 9 && $old['medium']['materials'][0]['item'] === 'altes_papier' && $old['easy']['checks'] === 2
+    && $old['extreme']['checks'] > $old['hard']['checks'] && $old['extreme']['duration'] > $old['hard']['duration'], 'Bisherige Einstellungen gelten als „Mittel“ weiter, ein Ausweis ist am schwersten');
+texec("DELETE FROM settings WHERE name IN ('forgery_checks', 'forgery_materials', 'forgery_types')");
+$settings = ['action' => 'settings', 'enabled' => '1', 'lv[medium][materials]' => 'forgery_paper:2, forgery_ink', 'lv[medium][original]' => '1', 'lv[medium][duration]' => '60', 'lv[medium][cooldown]' => '30',
+    'lv[medium][checks]' => '4', 'lv[medium][difficulty]' => 'hard', 'lv[medium][alert]' => '100', 'lv[extreme][max_quality]' => '80', 'lv[extreme][min_quality]' => '50', 'lv[hard][original]' => '1', 'lv[hard][min_quality]' => '30',
+    'tl[attest]' => 'medium', 'tl[au]' => 'medium', 'tl[schreiben]' => 'easy', 'tl[rezept]' => 'hard', 'tl[dienstausweis]' => 'extreme', 'tl[gov_ausweis]' => 'extreme', 'tl[tauglichkeit]' => ''];
+$admin->post('/index.php?p=forgery', $settings);
 $admin->post('/index.php?p=forgery', ['action' => 'site', 'name' => 'Keller Grove Street', 'x' => '105.2', 'y' => '-1940.5', 'z' => '20.8', 'heading' => '45', 'prop_model' => 'prop_laptop_01a', 'active' => '1']);
 $site = trow("SELECT * FROM forgery_sites WHERE name = 'Keller Grove Street'");
 [, $cfg] = api('game_config', []);
 $fc = $cfg['forgery'];
 check($fc['enabled'] === true && $fc['sites'][0]['id'] === (int) $site['id'] && $fc['materials'] === [['item' => 'forgery_paper', 'count' => 2], ['item' => 'forgery_ink', 'count' => 1]]
-    && $fc['original'] === true && $fc['difficulty'] === 'hard' && $fc['checks'] === 4, 'Werkstatt und Hürden gehen an den Spielserver');
+    && $fc['original'] === true && $fc['difficulty'] === 'hard' && $fc['checks'] === 4, 'Werkstatt und Hürden gehen an den Spielserver (flach für die alte Resource)');
+$lv = array_column($fc['levels'], null, 'key');
+check(count($lv) === 4 && $lv['easy']['original'] === false && $lv['extreme']['difficulty'] === 'extreme' && $lv['extreme']['materials'][0]['item'] === 'forgery_card', 'Stufen mit eigenen Hürden gehen an den Spielserver');
 
 // Ohne echtes Original keine Vorlage
 [, $r] = api('forge_start', ['site_id' => $site['id'], 'quality' => 92, 'originals' => [str_repeat('a', 40)], 'license' => 'license:crook', 'player' => 'Carl']);
@@ -36,7 +49,7 @@ $b = new Client(TEST_BASE);
 $b->get('/forge.php?s=' . $s);
 check($b->status === 200 && $b->has('Behörde') && !$b->has('Max Mandant'), 'Fälscherrechner ohne echte Daten');
 $b->get('/forge.php?s=' . $s . '&f=1&type=attest');
-check($b->has('Zur Vorlage bei') && !$b->has('value="au"'), 'Nur Dokumentarten mit Original als Vorlage');
+check($b->has('Zur Vorlage bei') && !$b->has('value="au"') && !$b->has('value="schreiben"'), 'Nur Dokumentarten mit Original als Vorlage');
 $post = ['s' => $s, 'f' => '1', 'type' => 'attest', 'p[first_name]' => 'Carl', 'p[last_name]' => 'Crook', 'p[dob]' => '1990-01-01', 'p[citizen_id]' => 'char1:crook',
     'i[title]' => 'Dr.', 'i[name]' => 'Frank Fake', 'i[rank_name]' => 'Oberarzt', 'd[purpose]' => 'Arbeitgeber', 'd[exam_date]' => date('Y-m-d'), 'd[subject]' => 'Ärztliches Attest',
     'd[body]' => 'Herr Crook ist arbeitsunfähig.'];
@@ -92,4 +105,34 @@ if ($shot = getenv('SAMS_SHOT_DIR')) {
     exec('node ' . escapeshellarg("$shot/forge.js") . ' 2>&1', $fo);
     echo implode("\n", $fo);
 }
+
+// Stufen: nur Dokumente der gewählten Stufe, Mindest- und Höchstqualität
+$start = fn(string $level, int $quality, array $orig = []) => api('forge_start', ['site_id' => $site['id'], 'level' => $level, 'quality' => $quality, 'originals' => $orig, 'license' => 'license:crook', 'player' => 'Carl'])[1];
+$types = fn(array $r) => json_decode((string) tval('SELECT allowed_types FROM forgeries WHERE session_hash = ?', [hash('sha256', $r['session'] ?? '')]), true);
+$r = $start('easy', 40);
+check($r['ok'] && $types($r) === ['schreiben'], 'Stufe „Einfach“: nur das Schreiben, ohne Original');
+$r = $start('hard', 20, [$orig['view_token']]);
+check($r['ok'] === false && str_contains($r['error'], 'misslungen'), 'Unter der Mindestqualität misslingt der Druck');
+$r = $start('hard', 90, [$orig['view_token']]);
+check($r['ok'] === false && str_contains($r['error'], 'Original'), 'Ein Attest ist keine Vorlage für ein Rezept');
+check($start('gibtsnicht', 90)['ok'] === false, 'Unbekannte Stufe');
+$r = $start('extreme', 45);
+check($r['ok'] === false, 'Ausweis: 45 % reichen nicht');
+$r = $start('extreme', 100);
+check($r['ok'] && !array_diff(['dienstausweis', 'gov_ausweis'], $types($r)) && !in_array('schreiben', $types($r), true)
+    && (int) tval('SELECT quality FROM forgeries WHERE session_hash = ?', [hash('sha256', $r['session'])]) === 80, 'Ausweise: eigene Stufe, Qualität gedeckelt');
+
+// Dienstausweis nennt die Inhaberin statt einer Person aus der Kartei
+$b->get('/forge.php?s=' . $r['session'] . '&f=1&type=dienstausweis');
+check($b->has('Inhaber/in') && !$b->has('name="p[first_name]"') && $b->has('Foto (Bildadresse)') && !$b->has('Foto hochladen'), 'Dienstausweis: Abschnitt Inhaber/in, Foto über Adresse');
+$card = ['s' => $r['session'], 'f' => '1', 'type' => 'dienstausweis', 'h[name]' => 'Falsche Fünfziger', 'h[rank_name]' => 'Chefärztin', 'h[badge_number]' => 'S-99', 'i[name]' => 'Frank Fake', 'd[valid_until]' => date('Y-m-d', time() + 86400 * 365)];
+$b->post('/forge.php', ['h[name]' => ''] + $card + ['action' => 'print']);
+check($b->has('Inhabers fehlt') && !$b->has('Druckauftrag gesendet'), 'Ohne Inhaber/in kein Druck');
+$b->post('/forge.php', $card + ['action' => 'print']);
+[, $r2] = api('forge_result', ['session' => $r['session'], 'license' => 'license:crook']);
+check($r2['ok'] && str_contains($r2['metadata']['label'], 'F. Fünfziger') && $r2['info']['level'] === 'extreme' && $r2['info']['source'] === 'workshop', 'Item trägt den Namen vom Ausweis');
+$v = (new Client(TEST_BASE))->get('/doc.php?flat=1&t=' . $r2['metadata']['sams_token']);
+check($v->status === 200 && $v->has('Fünfziger') && $v->has('S-99') && $v->has('q-hi'), 'Gefälschter Dienstausweis mit Mängeln (80 %)');
+$admin->get('/index.php?p=forgery');
+check($admin->match('/name="tl\\[gov_ausweis\\]"[^>]*data-suggest="(\\w+)"/') === 'extreme' && $admin->match('/name="tl\\[schreiben\\]"[^>]*data-suggest="(\\w+)"/') === 'easy', 'Vorschlag: Ausweis am schwersten, Schreiben am leichtesten');
 $set('forgery_enabled', '0');

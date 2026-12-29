@@ -10,25 +10,21 @@ if (is_post()) {
     csrf_check();
     $action = post('action');
     if ($action === 'settings') {
-        $types = array_values(array_intersect((array) ($_POST['types'] ?? []), array_keys(document_types_all())));
-        $materials = implode(', ', array_map(fn($m) => $m['item'] . ':' . $m['count'], (function () {
-            $out = [];
-            foreach (explode(',', (string) post('materials')) as $part) {
-                if (preg_match('/^\s*([a-z0-9_]+)\s*(?::\s*(\d+))?\s*$/i', $part, $m)) {
-                    $out[] = ['item' => strtolower($m[1]), 'count' => max(1, min(20, (int) ($m[2] ?? 1)))];
-                }
-            }
-            return $out;
-        })()));
-        $vals = ['forgery_enabled' => post('enabled') ? '1' : '0', 'forgery_types' => implode(', ', $types), 'forgery_materials' => $materials,
-            'forgery_original' => post('original') ? '1' : '0', 'forgery_duration' => (string) max(10, min(600, (int) post('duration'))),
-            'forgery_cooldown' => (string) max(0, min(1440, (int) post('cooldown'))), 'forgery_checks' => (string) max(1, min(10, (int) post('checks'))),
-            'forgery_difficulty' => array_key_exists((string) post('difficulty'), FORGERY_DIFFICULTIES) ? (string) post('difficulty') : 'medium',
-            'forgery_alert' => (string) max(0, min(100, (int) post('alert')))];
-        foreach ($vals as $k => $v) {
-            save_setting($k, $v);
+        $levels = $map = [];
+        foreach (forgery_levels() as $k => $l) {
+            $raw = array_filter((array) ($_POST['lv'][$k] ?? []), 'is_scalar');
+            $levels[$k] = forgery_level_clean(['original' => !empty($raw['original']) ? 1 : 0] + $raw, $l);
         }
-        audit('forgery.settings', 'settings', 0, $vals['forgery_enabled'] === '1' ? 'Fälschungen an' : 'Fälschungen aus');
+        foreach (document_types_all() as $k => $t) {
+            $l = $_POST['tl'][$k] ?? '';
+            if (is_string($l) && isset(FORGERY_LEVELS[$l])) {
+                $map[$k] = $l;
+            }
+        }
+        save_setting('forgery_enabled', post('enabled') ? '1' : '0');
+        save_setting('forgery_levels', json_encode($levels, JSON_UNESCAPED_UNICODE));
+        save_setting('forgery_type_levels', json_encode($map ?: new stdClass()));
+        audit('forgery.settings', 'settings', 0, (post('enabled') ? 'Fälschungen an' : 'Fälschungen aus') . ', ' . count($map) . ' Dokumentarten fälschbar');
         flash('success', 'Gespeichert. Der Spielserver übernimmt es innerhalb weniger Minuten.');
     } elseif ($action === 'site') {
         $num = fn(string $k) => round((float) str_replace(',', '.', (string) post($k)), 3);
@@ -52,44 +48,97 @@ if (is_post()) {
     redirect(url('forgery'));
 }
 
-$cfg = ['enabled' => forgery_enabled(), 'types' => forgery_types(), 'materials' => forgery_setting('forgery_materials'), 'original' => forgery_setting('forgery_original') === '1',
-    'duration' => forgery_setting('forgery_duration'), 'cooldown' => forgery_setting('forgery_cooldown'), 'checks' => forgery_setting('forgery_checks'),
-    'difficulty' => forgery_setting('forgery_difficulty'), 'alert' => forgery_setting('forgery_alert')];
+$levels = forgery_levels();
+$typeLevels = forgery_type_levels();
 $sites = all('SELECT * FROM forgery_sites ORDER BY id');
 $edit = (int) ($_GET['edit'] ?? 0) ? one('SELECT * FROM forgery_sites WHERE id = ?', [(int) $_GET['edit']]) : null;
 $recent = all("SELECT f.*, s.name AS site, fa.name AS authority FROM forgeries f LEFT JOIN forgery_sites s ON s.id = f.site_id LEFT JOIN factions fa ON fa.id = f.faction_id
     WHERE f.status = 'done' ORDER BY f.id DESC LIMIT 50");
 $allTypes = document_types_all();
 uasort($allTypes, fn($a, $b) => strcmp($a['title'], $b['title']));
+// Dokumentarten nach Behörde gruppieren (eigene Vorlagen unter ihrer Fraktion)
+$groups = ['*' => ['Alle Fraktionen', []]];
+foreach (FACTION_KINDS as $k => $fk) {
+    $groups[$k] = [$fk['label'], []];
+}
+foreach ($allTypes as $k => $t) {
+    if (!empty($t['hidden'])) {
+        continue;
+    }
+    $g = isset($t['faction_id']) ? faction_kind((int) $t['faction_id']) : ($t['kinds'] ?? ['medical']);
+    $g = is_array($g) ? (string) reset($g) : (string) $g;
+    $groups[isset($groups[$g]) ? $g : '*'][1][$k] = $t;
+}
+$levelBadge = ['easy' => 'green', 'medium' => 'blue', 'hard' => 'orange', 'extreme' => 'red'];
 
 ob_start(); ?>
 <div class="page-head"><div><h1>Fälschungen</h1><p class="muted">Kriminelle können an geheimen Fälscherwerkstätten im Spiel Dokumente nachmachen. Fälschungen sehen echt aus, ihr Prüfcode existiert aber nicht – die Echtheitsprüfung schlägt fehl. Schlechte Fälschungen haben zusätzlich sichtbare Mängel (z. B. fehlende Mikroschrift am unteren Rand, unscharfer Stempel, falsche Farben).</p></div></div>
 <div class="grid-side wide-side reverse">
 <section>
-<form method="post" class="card form-grid">
+<form method="post" id="forgery-form">
     <?= csrf_field() ?><input type="hidden" name="action" value="settings">
-    <h2 class="w-full">Schalter und Hürden</h2>
-    <div class="field w-full"><label class="choice"><input type="checkbox" name="enabled" value="1"<?= checked($cfg['enabled']) ?>> Fälschungen im Spiel erlauben</label></div>
-    <div class="field w-full"><label>Verbrauchsmaterial (Item:Anzahl, mit Komma getrennt – Items müssen in ox_inventory existieren)</label><input name="materials" value="<?= e($cfg['materials']) ?>" placeholder="forgery_paper:1, forgery_ink:1"></div>
-    <div class="field w-full"><label class="choice"><input type="checkbox" name="original" value="1"<?= checked($cfg['original']) ?>> Echtes Original als Vorlage nötig (nur Dokumentarten, von denen die Person ein echtes Exemplar dabei hat)</label></div>
-    <div class="field w-third"><label>Arbeitszeit (Sekunden)</label><input type="number" name="duration" min="10" max="600" value="<?= e($cfg['duration']) ?>"></div>
-    <div class="field w-third"><label>Abklingzeit je Person (Minuten)</label><input type="number" name="cooldown" min="0" max="1440" value="<?= e($cfg['cooldown']) ?>"></div>
-    <div class="field w-third"><label>Alarm-Risiko (% – anonymer Hinweis an die Polizei)</label><input type="number" name="alert" min="0" max="100" value="<?= e($cfg['alert']) ?>"></div>
-    <div class="field w-third"><label>Geschicklichkeitsprüfungen</label><input type="number" name="checks" min="1" max="10" value="<?= e($cfg['checks']) ?>"></div>
-    <div class="field w-third"><label>Schwierigkeit</label><select name="difficulty"><?php foreach (FORGERY_DIFFICULTIES as $k => $l): ?><option value="<?= e($k) ?>"<?= selected($k, $cfg['difficulty']) ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
-    <p class="hint w-full">Qualität = Anteil bestandener Prüfungen (mit etwas Zufall). Ab 85 % sieht die Fälschung echt aus, darunter fehlt die Mikroschrift und der Stempel ist unscharf, unter 60 % stimmen Farben und Stempelposition nicht, unter 35 % auch Schrift und Papier. Ohne eine bestandene Prüfung misslingt der Druck – das Material ist trotzdem weg.</p>
-    <div class="field w-full"><label>Fälschbare Dokumentarten</label><div class="choices columns">
-        <?php foreach ($allTypes as $k => $t): if (!empty($t['hidden'])) continue; ?><label class="choice"><input type="checkbox" name="types[]" value="<?= e($k) ?>"<?= checked(in_array($k, $cfg['types'], true)) ?>> <?= e($t['title']) ?></label><?php endforeach; ?>
-    </div></div>
-    <div class="form-actions"><button class="btn primary">Speichern</button></div>
+    <div class="card">
+        <h2>Ablauf</h2>
+        <p><label class="choice"><input type="checkbox" name="enabled" value="1"<?= checked(forgery_enabled()) ?>> <strong>Fälschungen im Spiel erlauben</strong></label></p>
+        <ol class="small forgery-steps">
+            <li>Am Rechner einer Werkstatt die <strong>Stufe</strong> wählen. Material und (falls verlangt) ein echtes Original müssen im Inventar sein.</li>
+            <li>Arbeitszeit mit <strong>Geschicklichkeitsprüfungen</strong>. Der Anteil bestandener Prüfungen ergibt die Qualität. Das Material ist danach weg, auch wenn der Druck misslingt.</li>
+            <li>Mit dem eingestellten Risiko bekommt die Polizei einen anonymen Hinweis. Danach gilt die Abklingzeit.</li>
+            <li>Dokument der gewählten Stufe ausfüllen und drucken.</li>
+        </ol>
+        <p class="hint">Qualität ab 85 %: sieht echt aus. Darunter fehlt die Mikroschrift und der Stempel ist unscharf, unter 60 % stimmen Farben und Stempelposition nicht (bei Karten bleibt die Hologrammfolie stumpf), unter 35 % auch Schrift und Papier (keine Folie). Die Echtheitsprüfung des Codes schlägt immer fehl.</p>
+    </div>
+    <div class="card">
+        <h2>Schwierigkeitsstufen</h2>
+        <div class="forgery-scroll"><table class="list compact forgery-levels"><thead><tr><th></th><?php foreach ($levels as $k => $l): ?><th><span class="badge <?= $levelBadge[$k] ?>"><?= e($l['name']) ?></span></th><?php endforeach; ?></tr></thead><tbody>
+        <?php
+        $row = function (string $label, string $hint, callable $cell) use ($levels): void {
+            echo '<tr><th scope="row">' . e($label) . ($hint !== '' ? '<br><span class="small muted">' . e($hint) . '</span>' : '') . '</th>';
+            foreach ($levels as $k => $l) {
+                echo '<td>' . $cell($k, $l) . '</td>';
+            }
+            echo '</tr>';
+        };
+        $text = fn(string $f, int $max) => fn($k, $l) => '<input name="lv[' . $k . '][' . $f . ']" maxlength="' . $max . '" value="' . e($l[$f]) . '" aria-label="' . e($levels[$k]['name']) . '">';
+        $num = fn(string $f, int $min, int $max) => fn($k, $l) => '<input type="number" name="lv[' . $k . '][' . $f . ']" min="' . $min . '" max="' . $max . '" value="' . (int) $l[$f] . '" aria-label="' . e($levels[$k]['name']) . '">';
+        $row('Name', 'so heißt die Stufe im Spiel', $text('name', 40));
+        $row('Beschreibung', '', $text('hint', 120));
+        $row('Material', 'Item:Anzahl, mit Komma getrennt', fn($k, $l) => '<textarea name="lv[' . $k . '][materials]" rows="3" aria-label="' . e($l['name']) . '">' . e(str_replace(', ', ",\n", $l['materials'])) . '</textarea>');
+        $row('Echtes Original', 'als Vorlage im Inventar nötig', fn($k, $l) => '<label class="choice"><input type="checkbox" name="lv[' . $k . '][original]" value="1"' . checked($l['original'] === 1) . '> nötig</label>');
+        $row('Arbeitszeit', 'Sekunden', $num('duration', 10, 900));
+        $row('Prüfungen', 'Anzahl Geschicklichkeitsprüfungen', $num('checks', 1, 15));
+        $row('Prüfungen sind', '', function ($k, $l) {
+            $o = '';
+            foreach (FORGERY_DIFFICULTIES as $dk => $dl) {
+                $o .= '<option value="' . $dk . '"' . selected($dk, $l['difficulty']) . '>' . e($dl) . '</option>';
+            }
+            return '<select name="lv[' . $k . '][difficulty]" aria-label="' . e($l['name']) . '">' . $o . '</select>';
+        });
+        $row('Abklingzeit', 'Minuten je Person', $num('cooldown', 0, 1440));
+        $row('Alarm-Risiko', '% Hinweis an die Polizei', $num('alert', 0, 100));
+        $row('Höchste Qualität', '% – unter 85 nie perfekt', $num('max_quality', 10, 100));
+        $row('Misslingt unter', '% Qualität (0 = nie)', $num('min_quality', 0, 90));
+        ?>
+        </tbody></table></div>
+    </div>
+    <div class="card">
+        <h2>Was ist wie schwer?</h2>
+        <div class="forgery-tools"><input type="search" id="type-search" placeholder="Dokument suchen …" aria-label="Dokument suchen"><button type="button" class="btn small" data-fill="suggest">Vorschlag für alle</button><button type="button" class="btn small" data-fill="none">Alle nicht fälschbar</button></div>
+        <p class="hint" id="type-count"></p>
+        <?php foreach ($groups as [$label, $types]): if (!$types) continue; ?><fieldset class="forgery-group"><legend><?= e($label) ?></legend><div class="forgery-types">
+            <?php foreach ($types as $k => $t): $cur = $typeLevels[$k] ?? ''; ?><label data-title="<?= e(mb_strtolower($t['title'])) ?>"><span><?= e($t['title']) ?></span>
+                <select name="tl[<?= e($k) ?>]" data-suggest="<?= e(forgery_suggested_level((string) $k, $t)) ?>"><option value="">nicht fälschbar</option><?php foreach ($levels as $lk => $l): ?><option value="<?= $lk ?>"<?= selected($lk, $cur) ?>><?= e($l['name']) ?></option><?php endforeach; ?></select></label><?php endforeach; ?>
+        </div></fieldset><?php endforeach; ?>
+        <div class="form-actions"><button class="btn primary">Speichern</button></div>
+    </div>
 </form>
 <div class="card"><h2>Zuletzt gefälscht</h2>
-    <table class="list compact"><thead><tr><th>Zeit</th><th>Dokument</th><th>Behörde</th><th>Qualität</th><th>Werkstatt</th><th>Person (Spieler)</th><th>Geprüft</th></tr></thead><tbody>
+    <table class="list compact"><thead><tr><th>Zeit</th><th>Dokument</th><th>Behörde</th><th>Stufe</th><th>Qualität</th><th>Werkstatt</th><th>Person (Spieler)</th><th>Geprüft</th></tr></thead><tbody>
     <?php foreach ($recent as $r): $t = $allTypes[$r['type']] ?? null; ?><tr><td class="small"><?= e(fmt_datetime($r['done_at'])) ?></td><td><?= e($t['title'] ?? $r['type']) ?><br><span class="mono small muted"><?= e($r['number']) ?> · <?= e($r['verify_code']) ?></span></td>
-        <td class="small"><?= e($r['authority'] ?? '–') ?></td><td><span class="badge <?= (int) $r['quality'] >= 85 ? 'red' : ((int) $r['quality'] >= 60 ? 'orange' : 'grey') ?>"><?= (int) $r['quality'] ?> %</span></td>
-        <td class="small"><?= e($r['site'] ?? '–') ?></td><td class="small"><?= e($r['player']) ?><br><span class="mono muted"><?= e(mb_strimwidth($r['license'], 0, 24, '…')) ?></span></td>
+        <td class="small"><?= e($r['authority'] ?? '–') ?></td><td><?php $rl = $typeLevels[$r['type']] ?? ''; ?><?= $rl !== '' ? '<span class="badge ' . $levelBadge[$rl] . '">' . e($levels[$rl]['name']) . '</span>' : '–' ?></td><td><span class="badge <?= (int) $r['quality'] >= 85 ? 'red' : ((int) $r['quality'] >= 60 ? 'orange' : 'grey') ?>"><?= (int) $r['quality'] ?> %</span></td>
+        <td class="small"><?= e($r['site'] ?? (($r['source'] ?? '') ?: '–')) ?></td><td class="small"><?= e($r['player']) ?><br><span class="mono muted"><?= e(mb_strimwidth($r['license'], 0, 24, '…')) ?></span></td>
         <td class="small"><?= (int) $r['checked_count'] ?>×<?= $r['last_checked_at'] ? '<br>' . e(fmt_datetime($r['last_checked_at'])) : '' ?></td></tr><?php endforeach; ?>
-    <?php if (!$recent): ?><tr><td colspan="7" class="muted">Noch keine Fälschungen.</td></tr><?php endif; ?>
+    <?php if (!$recent): ?><tr><td colspan="8" class="muted">Noch keine Fälschungen.</td></tr><?php endif; ?>
     </tbody></table>
     <p class="hint">Nur hier sichtbar. „Geprüft“ zählt, wie oft der Prüfcode in der Echtheitsprüfung eingegeben wurde.</p>
 </div>
@@ -119,6 +168,28 @@ ob_start(); ?>
 </div>
 <script>
 (function () {
+    // Stufe je Dokumentart: Farbe, Zähler, Suche, Vorschlag übernehmen
+    var selects = Array.prototype.slice.call(document.querySelectorAll('.forgery-types select'));
+    var update = function () {
+        var n = {};
+        selects.length && Array.prototype.forEach.call(selects[0].options, function (o) { n[o.text] = 0; }); // Reihenfolge der Stufen
+        selects.forEach(function (s) { s.dataset.level = s.value; var t = s.options[s.selectedIndex].text; n[t]++; });
+        document.getElementById('type-count').textContent = Object.keys(n).map(function (k) { return k + ': ' + n[k]; }).join(' · ');
+    };
+    selects.forEach(function (s) { s.addEventListener('change', update); });
+    document.querySelectorAll('[data-fill]').forEach(function (b) {
+        b.addEventListener('click', function () { selects.forEach(function (s) { s.value = b.dataset.fill === 'suggest' ? s.dataset.suggest : ''; }); update(); });
+    });
+    document.getElementById('type-search').addEventListener('input', function () {
+        var v = this.value.trim().toLowerCase();
+        document.querySelectorAll('.forgery-group').forEach(function (g) {
+            var any = false;
+            g.querySelectorAll('label').forEach(function (l) { l.hidden = l.dataset.title.indexOf(v) < 0; any = any || !l.hidden; });
+            g.hidden = !any;
+        });
+    });
+    document.getElementById('type-search').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
+    update();
     var btn = document.getElementById('use-position');
     btn && btn.addEventListener('click', function () {
         if (!window.SAMSGame) { return; }

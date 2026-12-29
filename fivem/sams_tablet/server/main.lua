@@ -162,6 +162,8 @@ local function setDuty(src, on, silent)
     return { ok = true, onDuty = data.on_duty, seconds = data.seconds }
 end
 
+SamsSetDuty = setDuty -- für pug.lua
+
 lib.callback.register('sams:duty:toggle', function(src)
     local current = onDuty[src]
     if current == nil and getSession(src) then

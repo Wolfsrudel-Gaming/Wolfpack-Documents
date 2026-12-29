@@ -27,6 +27,9 @@ local function showRecord()
     for _, line in ipairs(res.summary or {}) do
         options[#options + 1] = { title = line.label, description = line.value, readOnly = true }
     end
+    for _, line in ipairs(res.pug or {}) do
+        options[#options + 1] = { title = line.label, description = line.value, icon = line.icon, readOnly = true }
+    end
     -- Sky Ambulance: Behandlung starten und Vitalwerte in die Akte übernehmen
     local cfg = GlobalState.samsConfig or {}
     if cfg.sky and GetResourceState('sky_ambulancejob') == 'started' then

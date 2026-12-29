@@ -95,7 +95,7 @@ function sky_record(int $factionId, array $fields, bool $create, ?int $userId): 
         return $p;
     }
     $id = insert('patients', $fields + ['faction_id' => $factionId, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
-    audit_as($userId, 'patient.create', 'patient', $id, trim($fields['first_name'] . ' ' . $fields['last_name']) . ' (Sky Ambulance, aus den Spielerdaten)');
+    audit_as($userId, 'patient.create', 'patient', $id, trim($fields['first_name'] . ' ' . $fields['last_name']) . ' (aus den Spielerdaten)');
     return one('SELECT * FROM patients WHERE id = ?', [$id]);
 }
 
@@ -103,9 +103,9 @@ function sky_record(int $factionId, array $fields, bool $create, ?int $userId): 
  * Tod bzw. Wiederbelebung eines Spielers. Mit Medic im Dienst in der Nähe: Eintrag in dessen Fraktion (Akte wird bei Bedarf angelegt).
  * Ohne Medic: nur in vorhandene Akten der Rettungsdienste.
  */
-function sky_death_event(array $fields, bool $dead, ?array $medic): int
+function sky_death_event(array $fields, bool $dead, ?array $medic, string $via = 'Sky Ambulance'): int
 {
-    $title = $dead ? 'Bewusstlos / Todeszustand (Sky Ambulance)' : 'Wieder bei Bewusstsein / wiederbelebt (Sky Ambulance)';
+    $title = ($dead ? 'Bewusstlos / Todeszustand' : 'Wieder bei Bewusstsein / wiederbelebt') . ' (' . $via . ')';
     $content = ($dead ? 'Der Spieler ist im Spiel zusammengebrochen (Todeszustand).' : 'Der Spieler ist wieder bei Bewusstsein.')
         . ($medic ? "\nVor Ort im Dienst: " . user_display($medic) : '') . "\nAutomatisch erfasst " . fmt_datetime(now()) . '.';
     $n = 0;
@@ -128,8 +128,8 @@ function sky_death_event(array $fields, bool $dead, ?array $medic): int
     return $n;
 }
 
-/** Medikamentengabe aus Sky: Bestand/BtM-Buch buchen und in die Akte eintragen. Gibt [ok, Text] zurück. */
-function sky_medication(array $medic, string $item, array $fields): array
+/** Medikamentengabe aus Sky oder einem anderen Medic-Skript ($via): Bestand/BtM-Buch buchen und in die Akte eintragen. Gibt [ok, Text] zurück. */
+function sky_medication(array $medic, string $item, array $fields, string $via = 'Sky Ambulance'): array
 {
     $fid = (int) $medic['faction_id'];
     set_faction_context($fid);
@@ -139,7 +139,7 @@ function sky_medication(array $medic, string $item, array $fields): array
     $notes = [];
     if ($med) {
         $move = medication_move((int) $med['id'], -1, 'out', ['patient_id' => $p['id'] ?? null, 'user_id' => (int) $medic['id'], 'source' => 'game',
-            'party' => $p ? patient_name($p) : trim($fields['first_name'] . ' ' . $fields['last_name']), 'note' => 'Gabe im Spiel (Sky Ambulance)']);
+            'party' => $p ? patient_name($p) : trim($fields['first_name'] . ' ' . $fields['last_name']), 'note' => 'Gabe im Spiel (' . $via . ')']);
         $notes[] = $move ? 'Bestand gebucht (' . $move['balance'] . ' ' . $med['unit'] . ' übrig)' : 'Bestand reicht nicht – bitte im System prüfen';
         if (!$move) {
             notify_users_with('stock.manage', 'stock', 'Gabe ohne Bestand: ' . $med['name'] . ' durch ' . user_display($medic), url('stock'));
@@ -148,7 +148,7 @@ function sky_medication(array $medic, string $item, array $fields): array
         $notes[] = 'kein Artikel mit diesem Item im Bestand';
     }
     if ($p && module_enabled('records', $fid)) {
-        sky_entry($p, 'Medikation', 'Medikamentengabe: ' . $label, 'Gegeben im Spiel durch ' . user_display($medic) . ' (Sky Ambulance, Item ' . $item . ').' . ($med && $med['is_btm'] ? "\nBetäubungsmittel – im BtM-Buch gebucht." : ''), (int) $medic['id']);
+        sky_entry($p, 'Medikation', 'Medikamentengabe: ' . $label, 'Gegeben im Spiel durch ' . user_display($medic) . ' (' . $via . ', Item ' . $item . ').' . ($med && $med['is_btm'] ? "\nBetäubungsmittel – im BtM-Buch gebucht." : ''), (int) $medic['id']);
     }
     audit_as((int) $medic['id'], 'stock.sky_given', 'patient', $p ? (int) $p['id'] : null, $label . ': ' . implode(', ', $notes));
     return [true, $label . ': ' . implode(', ', $notes)];

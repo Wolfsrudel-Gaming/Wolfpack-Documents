@@ -1,6 +1,7 @@
 <?php
 defined('SAMS_ROOT') || exit;
 $yn = ['1' => 'ja', '0' => 'nein'];
+$policeFactions = array_column(array_map(fn($f) => [(string) $f['id'], $f['name']], array_filter(factions(), fn($f) => ($f['kind'] ?? '') === 'police')), 1, 0);
 $fms = ['-' => 'nicht setzen', '1' => '1 – Einsatzbereit über Funk', '2' => '2 – Einsatzbereit auf Wache', '6' => '6 – Nicht einsatzbereit / außer Dienst'];
 $keys = [
     'Einrichtung' => [
@@ -87,6 +88,14 @@ $keys = [
         'ingame_sky'           => ['Sky Ambulance (sky_ambulancejob) anbinden', '0', 'select', $yn],
         'ingame_sky_death'     => ['Sky: Tod/Wiederbelebung in die Akte', '1', 'select', $yn],
         'ingame_sky_meds'      => ['Sky: Medikamentengabe im Bestand/BtM-Buch buchen', '1', 'select', $yn],
+        'ingame_pug'           => ['Pug Development anbinden (pug-mdt, pug-prison, pug-doj)', '0', 'select', $yn],
+        'ingame_pug_dispatch'  => ['Pug: Fälscher-Alarm als Einsatz ins MDT', '1', 'select', $yn],
+        'ingame_pug_prison'    => ['Pug: Haft, Entlassung und Ausbruch in Haftbuch und Akte', '1', 'select', $yn],
+        'ingame_pug_wanted'    => ['Pug: bei Ausbruch Fahndung ausschreiben', '1', 'select', $yn],
+        'ingame_pug_faction'   => ['Pug: Behörde für Haftbuch und Fahndung', '', 'select', ['' => 'erste Polizeibehörde'] + $policeFactions],
+        'ingame_pug_info'      => ['Pug: Haftbefehl, Bewährung und Punkte bei /akte anzeigen (Polizei, Justiz)', '1', 'select', $yn],
+        'ingame_pug_duty'      => ['Pug: Dienst aus dem Pug MDT übernehmen (Polizei und Rettungsdienst)', '0', 'select', $yn],
+        'ingame_medic'         => ['Medic-Skript anbinden (z. B. Pug Ambulance Job): Bewusstlosigkeit, Behandlung, Medikamente', '0', 'select', $yn],
         'ingame_tetra'         => ['Leitstelle tetrascript (tetra-core) anbinden – nur wenn beides genutzt und verbunden werden soll', '0', 'select', $yn],
         'ingame_tetra_poll'    => ['Leitstelle: Einsätze abgleichen alle … Sekunden (ohne Hook)', '20'],
         'ingame_tetra_status_on'  => ['Leitstelle: FMS-Status bei Dienstbeginn setzen', '-', 'select', $fms],

@@ -12,8 +12,8 @@ Es gibt zwei Wege. Beide nutzen **dieselben Aufrufe** mit denselben Feldern.
 
 - Medizinische Inhalte gehen nie hinaus. Akten und Dokumente des Rettungsdienstes sind für alle lesenden Aufrufe gesperrt.
 - Ereignisse aus Rettungsdienst und Kanzleien enthalten keine Personendaten (Schweigepflicht, Mandatsgeheimnis).
-- Schreiben ist erlaubt, wenn Recht und Fraktion freigegeben sind: Akteneintrag, Benachrichtigung, Anfrage, Fahndung.
-- Jede Änderung steht im Zugriffsprotokoll mit dem Namen der Schnittstelle bzw. des Spielers.
+- Schreiben ist erlaubt, wenn Recht und Fraktion freigegeben sind: Akteneintrag, Benachrichtigung, Anfrage, Fahndung, Fälschung.
+- Jede Änderung steht im Zugriffsprotokoll mit dem Namen der Schnittstelle bzw. des Spielers. Ausnahme: Fälschungen stehen nur unter *Administration → Fälschungen*, denn im Zugriffsprotokoll läse die Polizei mit.
 
 ---
 
@@ -47,6 +47,11 @@ end)
 | `CreateRequest(data, source?)` | `request_create` |
 | `CreateWanted(data, source?)` / `CloseWanted(id, note, source?)` | `wanted_create` / `wanted_close` |
 | `GetLaws(code, q)` | `laws` |
+| `GetForgeryOptions(filter)` | `forgery_options` |
+| `CreateForgery(source, data)` | `forgery_create`, das Blatt landet im Inventar (Abschnitt 6) |
+| `OpenForgery(source, opts)` | `forgery_session`, der Fälscherrechner öffnet sich beim Spieler (Abschnitt 6) |
+| `ForgeryAlert(where, street)` | anonymer Hinweis an die Polizei |
+| `MedicDeath`, `MedicTreatment`, `MedicMedication`, `MedicVitals` | Medic-Skripte (Abschnitt 7) |
 
 **Ereignisse im Spiel.** `sams_tablet` fragt alle 10 Sekunden neue Ereignisse ab und gibt sie als Server-Events weiter. Einstellbar sind `Config.EventRelay` und `Config.EventRelayInterval`.
 
@@ -126,6 +131,10 @@ Wird `faction` weggelassen, gilt:
 | `alert` | `alerts.write` | `faction, title, body?, permission?, on_duty?, link?` | `notified` (Anzahl) |
 | `request_create` | `requests.write` | `from, to, subject, body, citizen_id?, person?, reference?, urgent?` | `id` |
 | `laws` | `laws.read` | `code?, q?, body?, limit?` | `codes[], code, sections[] {ref, title, penalty, jail_max, fine_max}` |
+| `forgery_options` | `forgeries.read` | `type?, level?, faction?` | `enabled, levels[], types[] {type, title, level, factions}`; mit `type` auch `needs {person, holder}, fields[]` |
+| `forgery_create` | `forgeries.write` | `type, issuer, person oder holder, fields, faction?, quality?, originals?, license?, player?` | `id, number, verify_code, quality, level, url, item, metadata` |
+| `forgery_session` | `forgeries.write` | `types[]`, `type` oder `level`; dazu `quality?, originals?, license?, player?` | `session, url, origin, types[]` |
+| `forgery_result` | `forgeries.write` | `session` | `done, expired` oder wie `forgery_create` |
 | `events` | `events.read` | `since` (-1 = aktuelle Position), `limit?` | `last_id, events[]` |
 
 Hinweise zu einzelnen Aufrufen:
@@ -152,6 +161,7 @@ Hinweise zu einzelnen Aufrufen:
 | `wanted.created` / `wanted.closed` | `id, kind, name, citizen_id, plate, vehicle, reason, danger, warrant, status, faction` |
 | `request.created` / `request.answered` | `id, subject, status, urgent, reference, from, to` |
 | `bill.paid` | `document_id, number, type, amount, citizen_id, faction` |
+| `forgery.created` | `id, type, title, level, quality, number, verify_code, faction_id, license, player, source (workshop/script)` – nur mit dem Recht `forgeries.read` |
 | `integration.test` | Testereignis aus der Adminseite |
 
 `citizen_id` und `person` fehlen bei Rettungsdienst und Kanzleien.
@@ -202,3 +212,84 @@ $ok = hash_equals('sha256=' . hash_hmac('sha256', $_SERVER['HTTP_X_SAMS_TIMESTAM
 - Den Schlüssel bei Verdacht sofort unter *Schnittstellen* neu erzeugen oder sperren.
 - Wolfpack Documents speichert nur einen Hash des Schlüssels. Ein verlorener Schlüssel lässt sich nicht wieder anzeigen, sondern nur neu erzeugen.
 - Die älteren Aktionen von `api.php` (Tablet, Drucker, Rechnungen …) gehören zu `sams_tablet` und brauchen den Schlüssel des Spielservers. Eigene Skripte nutzen stattdessen die Aufrufe dieser Seite.
+
+---
+
+## 6. Fälschungen aus einem Crime-Skript
+
+Dein Skript bringt Ort, Material und Minispiel mit, Wolfpack Documents das Dokument. Voraussetzung: *Administration → Fälschungen → „Fälschungen im Spiel erlauben“*.
+
+Diese Regeln aus dem Websystem gelten auch hier:
+
+- Eine Dokumentart, die auf „nicht fälschbar“ steht, bleibt gesperrt.
+- Die Qualität wird auf die „Höchste Qualität“ der Stufe begrenzt. Liegt sie unter „Misslingt unter“, gibt es einen Fehler und kein Blatt.
+- Der Prüfcode existiert nicht. Die Echtheitsprüfung schlägt immer fehl, egal wie gut die Fälschung ist.
+
+Material, Arbeitszeit, Prüfungen, Abklingzeit und Alarm-Risiko der Stufe wendet nur die eingebaute Werkstatt an. `GetForgeryOptions` liefert die Werte, damit dein Skript sie übernehmen kann.
+
+### Weg A: Dokument direkt anlegen
+
+```lua
+-- server.lua im Crime-Skript, nachdem dein Skript Ort, Material und Minispiel geprüft hat
+local function druckeAusweis(src, qualitaet)
+    local res = exports.sams_tablet:CreateForgery(src, {
+        type    = 'dienstausweis',
+        faction = 'lspd',                     -- nötig, wenn mehrere Behörden diese Dokumentart führen
+        quality = qualitaet,                  -- 0–100, z. B. aus deinem Minispiel
+        holder  = { name = 'John Doe', rank_name = 'Sergeant', badge_number = '4711' },
+        issuer  = { name = 'Karl Kopie' },
+        fields  = { valid_until = '2027-12-31' },
+    })
+    if not res.ok then print(res.error, json.encode(res.errors or {})) end
+end
+```
+
+Die Qualität immer auf dem Server bestimmen. Ein Wert, den der Client schickt, lässt sich fälschen.
+
+| Feld | Bedeutung |
+|---|---|
+| `type` | Dokumentart, siehe `GetForgeryOptions().types` |
+| `faction` | ausstellende Behörde (ID, Code oder Kürzel) |
+| `quality` | 0–100, Vorgabe 100 |
+| `person` | betroffene Person: `first_name, last_name, dob, sex, citizen_id, …`; ohne Angabe die Daten des Spielers |
+| `holder` | Inhaber/in bei Dienstausweis und Dienstmarke: `name, rank_name, department_name, badge_number`; ohne Angabe der Name des Spielers |
+| `issuer` | angebliche ausstellende Person: `name` (Pflicht), `title, rank_name, department_name, badge_number` |
+| `fields` | Inhalt; Namen und Pflichtfelder liefert `GetForgeryOptions('<type>')` |
+| `original` | `true`: Ein echtes Original muss im Inventar sein, wenn die Stufe das verlangt |
+| `give` | `false`: nichts ins Inventar geben, nur `res.metadata` zurückgeben |
+
+Mit `source = nil` entsteht nur das Dokument. Das Item (`sams_document` mit `res.metadata`) gibst du dann selbst aus.
+
+### Weg B: Fälscherrechner öffnen
+
+Der Spieler füllt das Dokument selbst aus und druckt. Das Blatt landet danach im Inventar. Die Sitzung gilt 20 Minuten.
+
+```lua
+exports.sams_tablet:OpenForgery(source, { level = 'extreme', quality = 82, original = true })
+exports.sams_tablet:OpenForgery(source, { types = { 'attest', 'schreiben' }, quality = 60 })
+```
+
+### Ereignisse und Alarm
+
+```lua
+AddEventHandler('sams:forgeryCreated', function(source, info) end)          -- info.type, .title, .level, .quality, .number, …
+AddEventHandler('sams:forgeryAlert', function(source, coords, street) end)  -- Alarm-Risiko einer Werkstatt oder ForgeryAlert
+exports.sams_tablet:ForgeryAlert(source, 'Grove Street')                    -- Hinweis an alle Polizeibehörden auslösen
+```
+
+Von außen (HTTP) laufen dieselben Aufrufe `forgery_*` mit einem Schlüssel, der die Rechte `forgeries.read` und `forgeries.write` hat. Diese Rechte nur dem Crime-Skript geben: Ein Behörden-Bot ohne `forgeries.read` erfährt nichts von Fälschungen.
+
+---
+
+## 7. Pug Development und andere Medic-Skripte
+
+Beides ist optional, ab Werk ausgeschaltet und wird unter *Einstellungen → Spielserver* eingeschaltet. Fehlt eine Resource, passiert nichts. Details stehen in `fivem/sams_tablet/README.md`.
+
+Medic-Skripte melden über diese Exports (Server, aus einem Thread; `medic` und `patient` sind Spieler-IDs, der Medic muss am Tablet angemeldet sein):
+
+```lua
+exports.sams_tablet:MedicDeath(patient, true)                    -- bewusstlos; false = wiederbelebt; optional medic als dritter Wert
+exports.sams_tablet:MedicTreatment(medic, patient, { title = 'Schussverletzung versorgt', content = 'Druckverband, Schmerzmittel' })
+exports.sams_tablet:MedicMedication(medic, patient, 'morphine')  -- bucht Bestand und BtM-Buch über den Item-Namen
+exports.sams_tablet:MedicVitals(medic, patient, { heart_rate = 92, systolic = 120, diastolic = 80, spo2 = 97, blood_sugar = 100 })
+```
