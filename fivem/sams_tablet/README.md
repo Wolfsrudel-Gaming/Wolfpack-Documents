@@ -282,12 +282,31 @@ exports.sams_tablet:CloseWanted(id, 'gestellt')
 exports.sams_tablet:GetLaws(nil, 'Raub')
 ```
 
+**Alle Bereiche (ab 1.17.0, Websystem ab 1.51).** Für jeden Aufruf gibt es eine Kurzform `Name(data, source?)`. Mit `source` handelt der Spieler, und sein Rang entscheidet mit. Ohne `source` handelt der Server.
+
+```lua
+exports.sams_tablet:ClockIn(source)                                   -- einstempeln (nur die Spieler-ID genügt)
+exports.sams_tablet:ClockOut({ citizen_id = 'ABC123' })               -- für ein Konto ausstempeln, auch ohne Tablet-Anmeldung
+exports.sams_tablet:CreateUser({ faction = 'LSPD', name = 'Max Muster', rank = 'Officer', citizen_id = 'ABC123' })
+exports.sams_tablet:SetRank({ citizen_id = 'ABC123', step = 1 })      -- befördern
+exports.sams_tablet:SaveRecord({ faction = 'LSPD', citizen_id = 'ABC123', first_name = 'Max', last_name = 'Muster' })
+exports.sams_tablet:CreateInvoice({ citizen_id = 'ABC123', items = { { text = 'Falschparken', price = 80, reason = 'Pillbox Hill' } }, send = true }, source)
+exports.sams_tablet:RegisterVehicle({ faction = 'DMV', plate = 'LS204XY', model = 'Buffalo', citizen_id = 'ABC123', name = 'Max Muster' })
+exports.sams_tablet:RegisterAircraft({ faction = 'TAS', callsign = 'Air Rescue 2', registration = 'N-TAS2', kind = 'Hubschrauber' })
+exports.sams_tablet:FileFlight({ faction = 'TAS', registration = 'N-PRIV7', pilot_name = 'Max Muster', from = 'LSIA', to = 'Sandy Shores' })
+exports.sams_tablet:StartFlight({ registration = 'N-PRIV7' })
+exports.sams_tablet:EndFlight({ registration = 'N-PRIV7' })
+```
+
+Alle Namen, Angaben und Beispiele: [`docs/API.md`](../../docs/API.md), Abschnitt 3, oder im Portal unter *Administration → Schnittstellen → Alle Aufrufe*.
+
 Ereignisse aus dem Websystem (alle 10 Sekunden abgeglichen, `Config.EventRelay`):
 
 ```lua
 AddEventHandler('sams:event', function(name, data, id) print(name, json.encode(data)) end)
 AddEventHandler('sams:event:document.issued', function(data) … end)
 AddEventHandler('sams:event:wanted.created', function(data) … end)
+AddEventHandler('sams:event:flight.planned', function(flug) … end)          -- ebenso vehicle.registered, custody.intake, user.created …
 AddEventHandler('sams:dutyChanged', function(src, onDuty) … end) -- sofort, nur Spieler dieses Servers
 ```
 

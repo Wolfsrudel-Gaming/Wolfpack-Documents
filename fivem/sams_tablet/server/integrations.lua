@@ -97,6 +97,54 @@ end)
 --- Gesetzbuch: code (ID oder Name, nil = das dieses Servers), q = Suchtext.
 exports('GetLaws', function(code, q) return call('laws', { code = code, q = q }) end)
 
+-- ------------------------------------------------------ alle Bereiche --
+
+--- Kurzformen für alle Bereiche: exports.sams_tablet:<Name>(data, src). data = Angaben aus docs/API.md, src (optional) = handelnder Spieler.
+--- Nur eine Spieler-ID geht auch: exports.sams_tablet:ClockIn(source) stempelt diesen Spieler ein.
+--- Dieselbe Liste steht im Websystem (app/dock_calls.php, DOCK_EXPORTS).
+local SHORT = {
+    -- Dienst: ein- und ausstempeln
+    ClockIn = 'clock_in', ClockOut = 'clock_out', GetDutyTimes = 'duty_times', AddDutyTime = 'duty_add',
+    -- Personal verwalten
+    GetOrganisation = 'organisation', GetStaff = 'users', GetAccount = 'user', CreateUser = 'user_create', UpdateUser = 'user_update', SetRank = 'user_rank', LockUser = 'user_lock', UnlockUser = 'user_unlock', AddPersonnelEntry = 'personnel_add',
+    -- Dienstplan
+    GetRoster = 'roster', SaveShift = 'shift_save', AssignShift = 'shift_assign', DeleteShift = 'shift_delete',
+    -- Akten schreiben
+    FindRecords = 'records', GetRecord = 'record', SaveRecord = 'record_save', UpdateRecordEntry = 'entry_update', RemoveRecordEntry = 'entry_delete', GetCases = 'cases', CreateCase = 'case_create', UpdateCase = 'case_update',
+    -- Dokumente ausstellen, prüfen, drucken
+    GetDocumentOptions = 'document_options', IssueDocument = 'document_create', RevokeDocument = 'document_revoke', GetPrinters = 'printers', PrintDocument = 'document_print',
+    -- Rechnungen und Bußgelder
+    GetInvoices = 'invoices', CreateInvoice = 'invoice_create', SetInvoiceStatus = 'invoice_status',
+    -- Fahrzeuge anmelden
+    GetVehicles = 'vehicles', RegisterVehicle = 'vehicle_save', SetVehicleStatus = 'vehicle_status',
+    -- Flugzeuge und Flüge anmelden
+    GetAircraft = 'aircraft', RegisterAircraft = 'aircraft_save', SetAircraftStatus = 'aircraft_status', AircraftMaintenance = 'aircraft_maintenance', GetFlights = 'flights', FileFlight = 'flight_plan', StartFlight = 'flight_start', EndFlight = 'flight_end', CancelFlight = 'flight_cancel', LogFlight = 'flight_log', GetFlightBook = 'flight_book',
+    -- Personen, Fahndung, Haft, Asservaten
+    GetCustody = 'custody', CustodyIntake = 'custody_intake', UpdateCustody = 'custody_update', ReleaseCustody = 'custody_release', GetEvidence = 'evidence', AddEvidence = 'evidence_create', MoveEvidence = 'evidence_move',
+    -- Lizenzen und Führerscheine
+    GetLicenses = 'licenses', IssueLicense = 'license_issue', SetLicenseStatus = 'license_status',
+    -- Gericht und Gesetze
+    GetHearings = 'hearings', SaveHearing = 'hearing_save', SetHearingStatus = 'hearing_status', AddDeadline = 'deadline_create',
+    -- Behördenanfragen
+    GetRequests = 'requests', AnswerRequest = 'request_answer',
+    -- Bürgerportal
+    GetAppointments = 'appointments', AnswerAppointment = 'appointment_answer', GetApplications = 'applications', AnswerApplication = 'application_answer',
+    -- Geräte, Atemschutz, Tauglichkeit
+    GetEquipment = 'equipment', SaveEquipment = 'equipment_save', CheckEquipment = 'equipment_check', IsBreathingReady = 'breathing', LogBreathing = 'breathing_log', AddFitness = 'fitness_add',
+    -- Medikamentenbestand
+    GetStock = 'stock', MoveStock = 'stock_move', SaveArticle = 'stock_article',
+    -- Einsätze und Objekte
+    GetIncidents = 'incidents', SaveIncident = 'incident_save', CreateJointReport = 'joint_create', GetObjects = 'objects', SaveObject = 'object_save',
+    -- Meldungen, Aushänge, Nachrichten
+    GetAnnouncements = 'announcements', CreateAnnouncement = 'announcement_create', SendMessage = 'message_send',
+}
+for name, action in pairs(SHORT) do
+    exports(name, function(data, src)
+        if type(data) == 'number' then data, src = {}, data end
+        return call(action, data, src)
+    end)
+end
+
 -- --------------------------------------------------------- Ereignisse --
 
 local function relay()

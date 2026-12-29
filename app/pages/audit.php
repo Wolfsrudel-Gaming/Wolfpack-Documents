@@ -30,6 +30,10 @@ $labels = [
     'system.backup_download' => 'Backup heruntergeladen',
     'document.print' => 'Druckauftrag gesendet', 'document.printed' => 'Am Drucker abgeholt', 'document.print_cancel' => 'Druckauftrag abgebrochen',
     'printers.create' => 'Drucker angelegt', 'printers.update' => 'Drucker geändert', 'printers.delete' => 'Drucker gelöscht', 'printers.pickup_rule' => 'Abholregel geändert',
+    'flight.plan' => 'Flug angemeldet', 'flight.start' => 'Flug gestartet', 'flight.land' => 'Flug gelandet', 'flight.cancel' => 'Flug abgesagt',
+    'flightlog.register' => 'Luftfahrzeug angemeldet', 'flightlog.aircraft' => 'Luftfahrzeug geändert', 'flightlog.maintenance' => 'Wartung durchgeführt', 'flightlog.flight' => 'Flug im Flugbuch eingetragen',
+    'vehicle.create' => 'Fahrzeug angemeldet', 'vehicle.update' => 'Fahrzeug geändert', 'document.api' => 'Dokument über die Schnittstelle ausgestellt', 'dispatch.api' => 'Einsatz über die Schnittstelle gemeldet',
+    'duty.correct' => 'Dienstzeit nachgetragen',
 ];
 $links = ['patient' => 'patient', 'document' => 'document', 'user' => 'user_edit', 'rank' => 'rank_edit', 'printer' => 'printers', 'case' => 'case', 'course' => 'course'];
 ob_start(); ?>

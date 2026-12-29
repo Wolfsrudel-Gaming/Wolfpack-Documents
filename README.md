@@ -116,7 +116,7 @@ Personaldokumente (Kürzel DA–AV) beziehen sich auf ein Personalkonto statt au
 - **ESX-Anbindung** (*Einstellungen → Spielserver*): Rechnungen und Bußgelder per Knopf „Ins Spiel senden“ an esx_billing (Zahlung geht auf das Society-Konto der Fraktion und wird im System automatisch verbucht), `/akte` am nächsten Spieler mit Kurzfassung (Allergien, Blutgruppe, Hinweise, offene Fälle) und Akte direkt im Tablet – neue Akten übernehmen Bürger-ID, Name, Geburtsdatum und Geschlecht aus ESX. Society-Konten, Jobs, Befehlsnamen, Schalter und der Umfang (Module) jeder Fraktion werden im Websystem eingestellt
 - **Dokument-Gestaltung und -Sprache** (*Einstellungen → Portal*, nur Hauptadministrator, zwei getrennte Schalter): Gestaltung „Deutschland“ (DIN-Vordrucke) oder „USA“ (US Letter, eigene US-Formulare je Dokumentart mit Formularnummer, Revisionsstand, nummerierten Feldern, Gerichts-Rubrum auf Schriftsatzpapier, Patientenetikett, Verteilerzeile, Miranda-/Eid-/Hinweisblöcken; MM/DD/YYYY und $1,234.56) und Sprache „Deutsch“ oder „Englisch“ (Übersetzungen in `lang/doc_en/`). Zusätzliche US-Dokumente (Citation, Miranda Waiver, Use of Force, DUI, Subpoena, Plea Agreement, DNR/POLST, HIPAA …). Ausgestellte Dokumente behalten Gestaltung und Sprache. Gestaltung je Art: `app/us_layouts/`, Bausteine: `app/render_us.php`
 - **JSON-API** für FiveM-Resourcen
-- **Andock-Schnittstelle** für eigene Skripte (*Administration → Schnittstellen*): Schlüssel mit Rechten und Fraktionen, Abfragen (Person, Fahndung, Dokumente, Dienst, Gesetze), Schreiben (Akteneintrag, Meldung, Anfrage, Fahndung), Ereignisse per Abfrage oder signiertem Webhook; im Spiel als Exports von `sams_tablet` – siehe [`docs/API.md`](docs/API.md)
+- **Andock-Schnittstelle** für eigene Skripte (*Administration → Schnittstellen*): über 100 Aufrufe für alle Bereiche: ein- und ausstempeln, Personal verwalten, Dienstplan, Akten und Vorgänge schreiben, Dokumente und Rechnungen ausstellen, Fahrzeuge, Flugzeuge und Flüge anmelden, Lizenzen, Haft, Asservaten, Gericht, Geräte, Bestand, Einsätze. Schlüssel mit Rechten und Fraktionen, Ereignisse per Abfrage oder signiertem Webhook, im Spiel als Exports von `sams_tablet` – siehe [`docs/API.md`](docs/API.md)
 
 ## Installation
 
@@ -337,7 +337,7 @@ POST api.php?action=game_config | bills_sync | bill_result | record_lookup | rec
 Header: X-API-Key: <api_key>
 ```
 
-Details zu allen Aktionen stehen im Kopf von [`public/api.php`](public/api.php). **Eigene Skripte** (weitere Resourcen, Discord-Bots, Webseiten) nutzen die Andock-Schnittstelle: [`docs/API.md`](docs/API.md).
+Details zu allen Aktionen stehen im Kopf von [`public/api.php`](public/api.php). **Eigene Skripte** (weitere Resourcen, Discord-Bots, Webseiten) nutzen die Andock-Schnittstelle: [`docs/API.md`](docs/API.md), im Portal durchsuchbar unter *Administration → Schnittstellen → Alle Aufrufe*. Neue Aufrufe beschreibt `app/dock_calls.php`; `php bin/sams api-docs` schreibt die Doku danach neu.
 
 **Antwortcodes:** Die API antwortet auf fachliche Fehler (z. B. falsches Passwort, 2FA-Code nötig, Auftrag bereits abgeholt) immer mit HTTP 200 und `ok: false` + `error` bzw. `status` im JSON. Grund: FXServer liefert bei Nicht-2xx-Antworten keinen Antworttext an die Resource – das Tablet würde sonst „nicht erreichbar“ melden. Nur 401 (ungültiger Schlüssel/abgelaufene Anmeldung) und 503 (Wartung) sind Fehlercodes. Neue Aktionen bitte genauso bauen; `tests/cases/22_api_fivem_vertrag.php` schlägt sonst fehl.
 

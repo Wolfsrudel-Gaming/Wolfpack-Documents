@@ -17,6 +17,7 @@
  *   php bin/sams cron                       Regelmäßige Aufgaben (läuft mit dem Update-Timer mit):
  *                                           Discord-Nachrichten senden, Berichte, Rollen-Sync, Dienstzeiten
  *   php bin/sams report weekly|monthly      Bericht sofort nach Discord senden (letzte Woche / letzter Monat)
+ *   php bin/sams api-docs                   Aufrufliste in docs/API.md aus app/dock_calls.php neu schreiben (für Entwickler)
  */
 declare(strict_types=1);
 
@@ -263,6 +264,13 @@ switch ($cmd) {
         [$f, $t, $label] = stats_period(($args[0] ?? 'weekly') === 'monthly' ? 'lastmonth' : 'lastweek');
         notify_webhook('reports', stats_discord_embed(stats_collect($f, $t), $label));
         $out('Bericht ' . $label . ': ' . discord_flush(10) . ' Nachricht(en) gesendet' . (valid_webhook_url((string) setting('webhook_reports', '')) ? '.' : ' (kein Webhook für Berichte eingerichtet).'));
+        break;
+
+    case 'api-docs':
+        $file = SAMS_ROOT . '/docs/API.md';
+        $new = dock_docs_update((string) file_get_contents($file));
+        file_put_contents($file, $new);
+        $out('docs/API.md geschrieben (' . count(DOCK_CALLS) . ' Aufrufe).');
         break;
 
     default:

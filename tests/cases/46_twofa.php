@@ -73,6 +73,7 @@ texec("INSERT INTO rank_permissions (rank_id, permission) VALUES (?, 'security.2
 check(!$nfs->get('/index.php?p=dashboard')->has('Bitte richte sie jetzt ein'), 'Freiwillig: Rang erzwingt nichts');
 $set($admin, 'ranks', 'TestPasswort123', $code('admin'));
 check($nfs->get('/index.php?p=dashboard')->has('Für deinen Rang ist die Zwei-Faktor-Anmeldung Pflicht') && $admin->get('/index.php?p=settings')->has('Pflicht nach Rang'), 'Nach Rang: Pflicht greift wieder');
+$o = [];
 exec('php ' . escapeshellarg(dirname(__DIR__, 2) . '/bin/sams') . ' twofa off 2>&1', $o);
 check(str_contains(implode("\n", $o), 'Für alle ausgeschaltet') && $mode() === 'off' && $nfs->get('/index.php?p=dashboard')->has('Nina Notfall'), 'Notfall über die Kommandozeile');
 

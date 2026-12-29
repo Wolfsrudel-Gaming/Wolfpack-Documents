@@ -231,4 +231,5 @@ function audit_as(?int $userId, string $action, string $objectType = '', ?int $o
     } catch (PDOException $e) {
         // Protokollierung darf den Betrieb nicht verhindern
     }
+    dock_audit_event($action, $objectId);
 }

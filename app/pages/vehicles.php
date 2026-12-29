@@ -14,7 +14,7 @@ if (is_post()) {
         'plate' => normalize_plate((string) post('plate')), 'model' => mb_substr(trim((string) post('model')), 0, 190), 'color' => mb_substr(trim((string) post('color')), 0, 64),
         'vin' => mb_substr(trim((string) post('vin')), 0, 64), 'patient_id' => $person['patient_id'], 'owner_name' => $person['name'], 'owner_citizen_id' => $person['citizen_id'],
         'status' => array_key_exists((string) post('status'), VEHICLE_STATUS) ? post('status') : 'registered', 'valid_until' => post_date('valid_until'),
-        'notes' => mb_substr(trim((string) post('notes')), 0, 2000), 'updated_at' => now(),
+        'notes' => mb_substr(trim((string) post('notes')), 0, 2000), 'vclass' => array_key_exists((string) post('vclass'), VEHICLE_CLASSES) ? post('vclass') : ($v['vclass'] ?? 'land'), 'updated_at' => now(),
     ];
     if ($row['plate'] === '') {
         flash('error', 'Bitte ein Kennzeichen angeben.');
@@ -34,6 +34,7 @@ if (is_post()) {
 
 $q = trim((string) ($_GET['q'] ?? ''));
 $status = array_key_exists($_GET['status'] ?? '', VEHICLE_STATUS) ? $_GET['status'] : '';
+$class = array_key_exists($_GET['class'] ?? '', VEHICLE_CLASSES) ? $_GET['class'] : '';
 $where = fw('v');
 $params = [];
 if ($q !== '') {
@@ -44,6 +45,10 @@ if ($status !== '') {
     $where .= ' AND v.status = ?';
     $params[] = $status;
 }
+if ($class !== '') {
+    $where .= ' AND v.vclass = ?';
+    $params[] = $class;
+}
 $rows = all("SELECT v.* FROM vehicles v WHERE $where ORDER BY v.updated_at DESC, v.id DESC LIMIT 300", $params);
 // Treffer anderer Behörden zum gesuchten Kennzeichen (z. B. Zulassung beim DMV)
 $foreign = $q !== '' && normalize_plate($q) !== '' ? array_values(array_filter(vehicle_lookup($q), fn($v) => (int) $v['faction_id'] !== fid())) : [];
@@ -52,10 +57,11 @@ $records = $manage ? record_options() : [];
 $val = fn($k, $d = '') => e((string) ($edit[$k] ?? $d));
 
 ob_start(); ?>
-<div class="page-head"><div><h1>Fahrzeugregister</h1><p class="muted">Kennzeichen, Halter/in und Zulassung. Gestohlene und beschlagnahmte Fahrzeuge erscheinen bei der Kennzeichenabfrage im Spiel.</p></div></div>
+<div class="page-head"><div><h1>Fahrzeugregister</h1><p class="muted">Kennzeichen, Halter/in und Zulassung, auch für private Flugzeuge, Boote und Anhänger. Gestohlene und beschlagnahmte Fahrzeuge erscheinen bei der Kennzeichenabfrage im Spiel.</p></div></div>
 <form class="card filter" action="index.php"><input type="hidden" name="p" value="vehicles">
     <input name="q" value="<?= e($q) ?>" placeholder="Kennzeichen, Halter/in, Bürger-ID, Modell, FIN …">
     <select name="status" onchange="this.form.submit()"><option value="">Alle</option><?php foreach (VEHICLE_STATUS as $k => [, $l]): ?><option value="<?= $k ?>"<?= selected($k, $status) ?>><?= e($l) ?></option><?php endforeach; ?></select>
+    <select name="class" onchange="this.form.submit()"><option value="">Alle Arten</option><?php foreach (VEHICLE_CLASSES as $k => $l): ?><option value="<?= $k ?>"<?= selected($k, $class) ?>><?= e($l) ?></option><?php endforeach; ?></select>
     <button class="btn">Suchen</button>
 </form>
 <?php foreach ($wantedHits as $w): ?><div class="flash error"><strong>🚨 Fahndung:</strong> <?= e($w['plate']) ?> – <?= e(mb_strimwidth((string) $w['reason'], 0, 160, '…')) ?></div><?php endforeach; ?>
@@ -67,7 +73,7 @@ ob_start(); ?>
             <tbody>
             <?php foreach ($rows as $r): ?>
                 <tr<?= $manage ? ' onclick="location.href=\'' . e(url('vehicles', ['edit' => $r['id'], 'q' => $q])) . '\'"' : '' ?>><td class="mono"><strong><?= e($r['plate']) ?></strong></td>
-                    <td><?= e(trim($r['model'] . ' · ' . $r['color'], ' ·')) ?: '–' ?><?= $r['vin'] !== '' ? '<br><small class="muted mono">' . e($r['vin']) . '</small>' : '' ?></td>
+                    <td><?= e(trim($r['model'] . ' · ' . $r['color'], ' ·')) ?: '–' ?><?= $r['vclass'] !== 'land' ? ' <span class="badge grey">' . e(VEHICLE_CLASSES[$r['vclass']] ?? '') . '</span>' : '' ?><?= $r['vin'] !== '' ? '<br><small class="muted mono">' . e($r['vin']) . '</small>' : '' ?></td>
                     <td class="small"><?= $r['patient_id'] ? '<a href="' . e(url('patient', ['id' => $r['patient_id']])) . '">' . e($r['owner_name']) . '</a>' : e($r['owner_name'] ?: '–') ?><?= $r['owner_citizen_id'] !== '' ? '<br><span class="mono muted">' . e($r['owner_citizen_id']) . '</span>' : '' ?></td>
                     <td class="small<?= $r['valid_until'] !== '' && $r['valid_until'] < date('Y-m-d') ? ' text-danger' : '' ?>"><?= e(fmt_date($r['valid_until']) ?: '–') ?></td>
                     <td><?= status_badge(VEHICLE_STATUS, $r['status']) ?></td></tr>
@@ -89,6 +95,7 @@ ob_start(); ?>
     <h2 class="w-full"><?= $edit ? 'Fahrzeug bearbeiten' : 'Fahrzeug registrieren' ?></h2>
     <div class="field"><label>Kennzeichen</label><input name="plate" required maxlength="16" class="mono" value="<?= $val('plate', normalize_plate($q)) ?>"></div>
     <div class="field"><label>Status</label><select name="status"><?php foreach (VEHICLE_STATUS as $k => [, $l]): ?><option value="<?= $k ?>"<?= selected($k, $edit['status'] ?? 'registered') ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
+    <div class="field w-full"><label>Art</label><select name="vclass"><?php foreach (VEHICLE_CLASSES as $k => $l): ?><option value="<?= $k ?>"<?= selected($k, $edit['vclass'] ?? 'land') ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
     <div class="field"><label>Modell</label><input name="model" maxlength="190" value="<?= $val('model') ?>" placeholder="z. B. Bravado Buffalo"></div>
     <div class="field"><label>Farbe</label><input name="color" maxlength="64" value="<?= $val('color') ?>"></div>
     <div class="field"><label>FIN</label><input name="vin" maxlength="64" class="mono" value="<?= $val('vin') ?>"></div>

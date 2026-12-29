@@ -150,4 +150,15 @@ callResult = function(n) return { ok = true, id = 9, metadata = { label = 'Schre
 r = my.InjectDocument(2, { type = 'schreiben', faction = 'LSPD' }); ok(r.ok and r.given and #inv == 1 and calls[#calls][1] == 'hack_document' and calls[#calls][2].player == 'Carl', 'InjectDocument mit Ausdruck')
 r = my.InjectDocument(nil, { type = 'schreiben' }); ok(r.ok and #inv == 1, 'InjectDocument ohne Spieler')
 ok(my.DeleteRecordEntry(2, 77).ok and calls[#calls][2].entry_id == 77 and my.InjectRecordEntry(99, {}).ok == false, 'Eintrag löschen, unbekannter Spieler')
+-- Andockstellen: Kurzformen für alle Bereiche
+callResult = nil; local realCall = SamsCall
+dofile(D .. 'integrations.lua')
+apiResult = function(a, b) return { ok = true, echo = b } end
+r = my.ClockIn(1); ok(r.ok and r.echo.call == 'clock_in' and r.echo.token == 'm', 'ClockIn nur mit Spieler-ID')
+r = my.ClockIn({ citizen_id = 'X' }); ok(r.echo.call == 'clock_in' and r.echo.token == nil and r.echo.params.citizen_id == 'X', 'ClockIn für ein Konto')
+ok(my.ClockIn(99).ok == false, 'ohne Tablet-Anmeldung klare Meldung')
+r = my.RegisterVehicle({ plate = 'A' }, 3); ok(r.echo.call == 'vehicle_save' and r.echo.token == 'c' and r.echo.params.plate == 'A', 'RegisterVehicle mit Urheber')
+r = my.FileFlight({ registration = 'N-1' }); ok(r.echo.call == 'flight_plan', 'FileFlight')
+ok(my.Call and my.AddRecordEntry and my.GetUser(1).faction_kind == 'medical', 'bisherige Exports bleiben')
+SamsCall = realCall
 _G.print(('Lua: %d Prüfungen, %d Fehler'):format(n, bad)); os.exit(bad == 0 and 0 or 1)

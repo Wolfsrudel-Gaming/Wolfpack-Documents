@@ -81,6 +81,11 @@ require __DIR__ . '/hackgx.php';
 require __DIR__ . '/hackshell.php';
 require __DIR__ . '/forensics.php';
 require __DIR__ . '/integrations.php';
+require __DIR__ . '/dock_calls.php';
+require __DIR__ . '/dock.php';
+require __DIR__ . '/dock_staff.php';
+require __DIR__ . '/dock_records.php';
+require __DIR__ . '/dock_authority.php';
 require __DIR__ . '/pug.php';
 
 set_exception_handler('handle_exception');

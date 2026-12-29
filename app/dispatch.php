@@ -47,7 +47,7 @@ function dispatch_time($v): ?string
 }
 
 /** Einsatz anlegen/aktualisieren (Fraktion über die Organisation des Einsatzes). Gibt die Anzahl betroffener Fraktionen zurück. */
-function dispatch_upsert(array $inc, string $source = 'tetra'): int
+function dispatch_upsert(array $inc, string $source = 'tetra', ?int $onlyFaction = null): int
 {
     $extId = mb_substr((string) ($inc['id'] ?? ''), 0, 64);
     $org = strtolower((string) ($inc['org'] ?? ''));
@@ -56,7 +56,7 @@ function dispatch_upsert(array $inc, string $source = 'tetra'): int
     }
     $n = 0;
     foreach (factions() as $f) {
-        if (dispatch_org((int) $f['id']) !== $org) {
+        if ($onlyFaction ? (int) $f['id'] !== $onlyFaction : dispatch_org((int) $f['id']) !== $org) {
             continue;
         }
         set_faction_context((int) $f['id']);
@@ -85,6 +85,17 @@ function dispatch_upsert(array $inc, string $source = 'tetra'): int
         $n++;
     }
     return $n;
+}
+
+/** Menüpunkt „Leitstelle“: mit verbundener Leitstelle oder sobald ein eigenes Skript Einsätze gemeldet hat. */
+function dispatch_visible(): bool
+{
+    static $memo = [];
+    try {
+        return $memo[fid()] ??= game_global()['tetra'] || (bool) scalar('SELECT id FROM dispatch_incidents WHERE ' . fw() . ' LIMIT 1');
+    } catch (PDOException $e) {
+        return false;
+    }
 }
 
 /** Vorbelegung für den Bericht aus einem Einsatz (Feldname => Wert). */

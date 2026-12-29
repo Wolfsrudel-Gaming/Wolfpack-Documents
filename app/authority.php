@@ -27,6 +27,9 @@ const VEHICLE_STATUS = [
     'registered' => ['green', 'zugelassen'], 'deregistered' => ['grey', 'abgemeldet'], 'stolen' => ['red', 'gestohlen gemeldet'], 'seized' => ['orange', 'beschlagnahmt'],
 ];
 
+/** Art des Fahrzeugs im Register. Private Flugzeuge und Boote lassen sich so genauso anmelden wie Autos. */
+const VEHICLE_CLASSES = ['land' => 'Landfahrzeug', 'air' => 'Luftfahrzeug', 'water' => 'Wasserfahrzeug', 'trailer' => 'Anhänger'];
+
 const CUSTODY_FIT = ['' => 'nicht geprüft', 'fit' => 'haftfähig', 'limited' => 'eingeschränkt haftfähig', 'unfit' => 'nicht haftfähig (Klinik)'];
 
 const LICENSE_STATUS = ['valid' => ['green', 'gültig'], 'suspended' => ['orange', 'gesperrt'], 'revoked' => ['red', 'entzogen'], 'expired' => ['grey', 'abgelaufen']];

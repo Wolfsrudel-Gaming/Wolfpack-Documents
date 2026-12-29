@@ -54,7 +54,7 @@ if (is_post()) {
         audit('integration.secret', 'integration', (int) $integ['id'], $integ['name'] . ': neues Webhook-Geheimnis');
         flash('success', 'Neues Webhook-Geheimnis erzeugt – im empfangenden Skript eintragen.');
     } elseif ($action === 'test' && $integ) {
-        integration_event('integration.test', ['message' => 'Testereignis aus SAMS', 'by' => user_display($me)], null, (int) $integ['id']);
+        integration_event('integration.test', ['message' => 'Testereignis aus Wolfpack Documents', 'by' => user_display($me)], null, (int) $integ['id']);
         $n = $integ['webhook_url'] !== '' ? integration_deliver(1) : 0;
         $fresh = one('SELECT webhook_error FROM integrations WHERE id = ?', [$integ['id']]);
         flash($integ['webhook_url'] === '' || $n ? 'success' : 'error', $integ['webhook_url'] === '' ? 'Testereignis angelegt – mit action=events abrufbar.'
@@ -83,22 +83,67 @@ $fields = function (?array $i) {
     ob_start(); ?>
     <div class="field w-third"><label>Name</label><input name="name" value="<?= e($i['name'] ?? '') ?>" required maxlength="190" placeholder="z. B. Discord-Bot Leitstelle"></div>
     <div class="field w-two-thirds"><label>Notiz</label><input name="notes" value="<?= e($i['notes'] ?? '') ?>" maxlength="190" placeholder="Wer betreibt das Skript, wo läuft es?"></div>
-    <div class="field w-full"><label>Rechte</label><div class="choices">
-        <?php foreach (INTEGRATION_SCOPES as $k => [$label, $hint]): ?>
-            <label class="choice" title="<?= e($hint) ?>"><input type="checkbox" name="scopes[]" value="<?= e($k) ?>"<?= checked(in_array($k, $scopes, true)) ?>> <?= e($label) ?> <code class="small"><?= e($k) ?></code></label>
-        <?php endforeach; ?></div>
-        <p class="hint">Medizinische Akten und Dokumente des Rettungsdienstes gibt die Schnittstelle nie heraus – unabhängig von den Rechten.</p></div>
+    <div class="field w-full"><label>Rechte</label>
+        <table class="list compact scope-table"><thead><tr><th>Bereich</th><?php foreach (['read' => 'Lesen', 'write' => 'Schreiben'] as $kind => $l): ?><th><?= $l ?><br><button type="button" class="link small" onclick="var b=this.closest('table').querySelectorAll('input[data-kind=<?= $kind ?>]:not([data-crime])'),on=[].some.call(b,function(x){return !x.checked});b.forEach(function(x){x.checked=on})">alle</button></th><?php endforeach; ?></tr></thead><tbody>
+        <?php foreach (INTEGRATION_SCOPE_AREAS as $area => $label): $crime = in_array($area, ['forgeries', 'hacks'], true); ?>
+            <tr><td><strong><?= e($label) ?></strong><?php foreach (['read', 'write'] as $kind): if ($hint = INTEGRATION_SCOPES["$area.$kind"][1] ?? ''): ?><br><small class="muted"><?= $kind === 'read' ? 'Lesen' : 'Schreiben' ?>: <?= e($hint) ?></small><?php endif; endforeach; ?></td>
+            <?php foreach (['read', 'write'] as $kind): $k = "$area.$kind"; ?><td><?php if (isset(INTEGRATION_SCOPES[$k])): ?><input type="checkbox" name="scopes[]" value="<?= e($k) ?>" data-kind="<?= $kind ?>"<?= $crime ? ' data-crime' : '' ?> title="<?= e($k) ?>" aria-label="<?= e($label . ' ' . ($kind === 'read' ? 'lesen' : 'schreiben')) ?>"<?= checked(in_array($k, $scopes, true)) ?>><?php endif; ?></td><?php endforeach; ?></tr>
+        <?php endforeach; ?></tbody></table>
+        <p class="hint">Medizinische Akten und Dokumente des Rettungsdienstes gibt die Schnittstelle nie heraus, egal welche Rechte gesetzt sind. „alle“ lässt Fälschungen und Systemeinbruch aus.</p></div>
     <div class="field w-full"><label>Fraktionen <small class="muted">(nichts gewählt = alle)</small></label><div class="choices">
         <?php foreach (factions(false) as $f): ?>
             <label class="choice"><input type="checkbox" name="factions[]" value="<?= (int) $f['id'] ?>"<?= checked(in_array((int) $f['id'], $facs, true)) ?>> <?= e($f['short'] ?: $f['name']) ?> <span class="muted small"><?= e($f['code']) ?></span></label>
         <?php endforeach; ?></div></div>
-    <div class="field w-two-thirds"><label>Webhook-Adresse <small class="muted">(optional, braucht „Ereignisse empfangen“)</small></label><input name="webhook_url" value="<?= e($i['webhook_url'] ?? '') ?>" maxlength="500" placeholder="https://mein-bot.example/sams"></div>
+    <div class="field w-two-thirds"><label>Webhook-Adresse <small class="muted">(optional, braucht „Ereignisse empfangen“)</small></label><input name="webhook_url" value="<?= e($i['webhook_url'] ?? '') ?>" maxlength="500" placeholder="https://mein-bot.example/webhook"></div>
     <div class="field w-third"><label>Nur diese Ereignisse <small class="muted">(leer = alle)</small></label><input name="event_filter" value="<?= e($i['event_filter'] ?? '') ?>" maxlength="190" placeholder="document.*, duty.changed"></div>
     <?php return ob_get_clean();
 };
 
+$view = ($_GET['view'] ?? '') === 'calls' ? 'calls' : 'keys';
+$tabs = '<div class="tabs"><a href="' . e(url('integrations')) . '" class="' . ($view === 'keys' ? 'active' : '') . '">Schlüssel</a><a href="' . e(url('integrations', ['view' => 'calls'])) . '" class="' . ($view === 'calls' ? 'active' : '') . '">Alle Aufrufe</a></div>';
+
+if ($view === 'calls') {
+    $md = fn(string $s) => preg_replace(['/`([^`]+)`/', '/\*\*([^*]+)\*\*/'], ['<code>$1</code>', '<strong>$1</strong>'], e($s));
+    $shorts = array_flip(DOCK_EXPORTS);
+    ob_start(); ?>
+<div class="page-head"><div><h1>Alle Aufrufe</h1><p class="muted">Jeder Aufruf geht im Spiel über <code>exports.sams_tablet:Call('name', { … }, source?)</code> und von außen über <code><?= e(base_url()) ?>/integration.php?action=name</code>, mit denselben Angaben. Ausführlich mit Regeln und Ereignissen: <code>docs/API.md</code>.</p></div><?= $tabs ?></div>
+<div class="card filter"><input type="search" id="callfilter" placeholder="Suchen, z. B. Flug, Fahrzeug, einstempeln …" autofocus></div>
+<?php foreach (DOCK_AREAS as $area => [$label, $text]): $calls = array_filter(DOCK_CALLS, fn($c) => $c['area'] === $area); ?>
+<section class="card call-area"><h2><?= e($label) ?></h2>
+    <?php foreach (array_filter(explode("\n", $text)) as $line): ?><p class="small muted"><?= $md(ltrim($line, '- ')) ?></p><?php endforeach; ?>
+    <?php foreach ($calls as $name => $c): $scope = integration_actions()[$name] ?? ''; ?>
+    <details class="call"><summary><code><?= e($name) ?></code> <?= e($c['title']) ?><?= $scope !== '' ? ' <span class="muted small mono">' . e($scope) . '</span>' : '' ?></summary>
+        <?php if (!empty($c['text'])): ?><p class="small"><?= $md($c['text']) ?></p><?php endif; ?>
+        <?php if ($params = dock_params($c)): ?><table class="list compact"><tbody><?php foreach ($params as $k => [$desc, $req]): ?><tr><td><code><?= e($k) ?></code><?= $req ? ' <span class="badge orange">Pflicht</span>' : '' ?></td><td class="small"><?= $md($desc) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+        <p class="small"><strong>Antwort:</strong> <?= $md($c['returns']) ?></p>
+        <?php if (isset($c['example'])): $lua = 'local res = ' . dock_lua($name, $c['example']); ?><pre class="code-block mono"><?= e($lua) ?></pre><button type="button" class="btn small" data-copy="<?= e($lua) ?>"><?= icon('copy') ?> Kopieren</button><?php endif; ?>
+        <?php if (isset($shorts[$name])): ?><span class="muted small">Kurzform: <code>exports.sams_tablet:<?= e($shorts[$name]) ?>({ … }, source?)</code></span><?php endif; ?>
+    </details>
+    <?php endforeach; ?>
+</section>
+<?php endforeach; ?>
+<script>
+document.getElementById('callfilter').addEventListener('input', function () {
+    var q = this.value.trim().toLowerCase();
+    document.querySelectorAll('.call-area').forEach(function (area) {
+        var head = area.querySelector('h2').textContent.toLowerCase().indexOf(q) >= 0, any = false;
+        area.querySelectorAll('.call').forEach(function (c) {
+            var hit = head || c.textContent.toLowerCase().indexOf(q) >= 0;
+            c.hidden = !hit; any = any || hit;
+        });
+        area.hidden = !any;
+    });
+});
+</script>
+<?php
+    $content = ob_get_clean();
+    $title = 'Alle Aufrufe';
+    require SAMS_ROOT . '/app/layout.php';
+    return;
+}
+
 ob_start(); ?>
-<div class="page-head"><div><h1>Schnittstellen</h1><p class="muted">Schlüssel für eigene Skripte und Tools (Discord-Bots, Webseiten, weitere FiveM-Resourcen), die an SAMS andocken. Jeder Schlüssel hat eigene Rechte und Fraktionen und lässt sich jederzeit sperren. FiveM-Resourcen auf einem verbundenen Spielserver brauchen keinen eigenen Schlüssel – sie nutzen die Exports von <code>sams_tablet</code>.</p></div></div>
+<div class="page-head"><div><h1>Schnittstellen</h1><p class="muted">Schlüssel für eigene Skripte und Tools (Discord-Bots, Webseiten, weitere FiveM-Resourcen), die an Wolfpack Documents andocken. Jeder Schlüssel hat eigene Rechte und Fraktionen und lässt sich jederzeit sperren. FiveM-Resourcen auf einem verbundenen Spielserver brauchen keinen eigenen Schlüssel – sie nutzen die Exports von <code>sams_tablet</code>.</p></div><?= $tabs ?></div>
 
 <?php if ($shown): ?>
 <div class="card"><h2>Neuer Schlüssel</h2>
@@ -114,7 +159,7 @@ ob_start(); ?>
         <dt>Im Spiel (Lua)</dt><dd><code>exports.sams_tablet:Call('person', { citizen_id = 'ABC123' })</code>, Ereignisse mit <code>AddEventHandler('sams:event', function(name, data) … end)</code></dd>
         <dt>Ereignisse heute</dt><dd><?= $eventsToday ?></dd>
     </dl>
-    <p class="hint">Alle Aufrufe, Rechte, Ereignisse und Beispiele stehen in <code>docs/API.md</code> im Projekt.</p>
+    <p class="hint"><a href="<?= e(url('integrations', ['view' => 'calls'])) ?>">Alle <?= count(DOCK_CALLS) ?> Aufrufe mit Angaben und Beispielen</a>: Dienst, Personal, Akten, Dokumente, Fahrzeuge, Flüge und mehr. Dieselbe Liste mit Regeln und Ereignissen steht in <code>docs/API.md</code>.</p>
     <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="rate">
         <label class="small">Höchstens <input type="number" name="rate" value="<?= e((string) setting('integration_rate', '240')) ?>" min="10" max="5000" style="width:6rem"> Anfragen je Minute und Schlüssel</label> <button class="btn small">Speichern</button></form>
 </div>

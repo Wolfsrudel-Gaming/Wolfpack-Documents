@@ -62,6 +62,7 @@ function medication_move(int $medId, int $delta, string $kind, array $opt = []):
     if ((int) $med['min_stock'] > 0 && (int) $med['stock'] <= (int) $med['min_stock'] && !$med['low_warned']) {
         q('UPDATE medications SET low_warned = 1 WHERE id = ?', [$medId]);
         notify_users_with('stock.manage', 'stock', 'Mindestbestand erreicht: ' . $med['name'] . ' (' . $med['stock'] . ' ' . $med['unit'] . ')', url('stock'));
+        integration_event('stock.low', dock_stock_info($med) + integration_faction_part((int) $med['faction_id']), (int) $med['faction_id']);
     } elseif ((int) $med['stock'] > (int) $med['min_stock'] && $med['low_warned']) {
         q('UPDATE medications SET low_warned = 0 WHERE id = ?', [$medId]);
     }
