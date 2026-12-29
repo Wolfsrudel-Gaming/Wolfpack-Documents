@@ -17,7 +17,8 @@ function db(): PDO
             $c['database'],
             $c['charset'] ?? 'utf8mb4'
         );
-        $pdo = new PDO($dsn, $c['username'], $c['password']);
+        // rowCount() zählt gefundene statt nur geänderter Zeilen (wie SQLite): „nichts zu ändern“ ist kein Fehlschlag
+        $pdo = new PDO($dsn, $c['username'], $c['password'], [PDO::MYSQL_ATTR_FOUND_ROWS => true]);
     } else {
         $file = $c['sqlite'] ?? (SAMS_ROOT . '/storage/sams.sqlite');
         $pdo = new PDO('sqlite:' . $file);

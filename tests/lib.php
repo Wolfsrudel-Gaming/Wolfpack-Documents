@@ -119,7 +119,8 @@ function api(string $action, array $body, string $key = 'testkey'): array
 function tdb(): PDO
 {
     static $pdo = null;
-    return $pdo ??= new PDO('sqlite:' . TEST_DB, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    [$dsn, $user, $pass] = TEST_MYSQL ? ['mysql:host=' . getenv('DB_HOST') . ';port=' . (getenv('DB_PORT') ?: 3306) . ';dbname=' . getenv('DB_DATABASE') . ';charset=utf8mb4', getenv('DB_USERNAME'), getenv('DB_PASSWORD')] : ['sqlite:' . TEST_DB, null, null];
+    return $pdo ??= new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 }
 
 function trow(string $sql, array $p = []): ?array

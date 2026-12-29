@@ -9,7 +9,7 @@ require dirname(__DIR__) . '/app/bootstrap.php';
 
 $now = now();
 $hash = password_hash('TestPasswort123', PASSWORD_DEFAULT);
-$rank = fn(string $name) => (int) scalar('SELECT id FROM ranks WHERE name LIKE ?', [$name . '%']);
+$rank = fn(string $name) => (int) scalar('SELECT id FROM ranks WHERE name LIKE ? ORDER BY id DESC LIMIT 1', [$name . '%']); // absteigend: MariaDB findet mit „Arzt“ auch „Ärztliche Direktion“
 // Ohne 2FA-Pflicht testen (2FA wird separat geprüft)
 q("DELETE FROM rank_permissions WHERE permission = 'security.2fa_required'");
 $ext = insert('ranks', ['name' => 'LSPD (extern)', 'short' => 'LSPD', 'level' => 1, 'created_at' => $now, 'updated_at' => $now]);
