@@ -128,12 +128,21 @@ function start_session(): void
     session_start();
 }
 
+/** Erlaubte Einbettung aus der .env. Das Tablet hieß früher sams_tablet: Wer den alten Ursprung erlaubt hat, erlaubt den neuen mit. */
+function frame_ancestors(string $fa): string
+{
+    if (!str_contains($fa, 'document_tablet')) {
+        $fa = preg_replace_callback('/\S*sams_tablet\S*/', fn($m) => $m[0] . ' ' . str_replace('sams_tablet', 'document_tablet', $m[0]), $fa);
+    }
+    return preg_replace('/[^\w\s:\/\.\-\*\'_]/', '', $fa);
+}
+
 if (!SAMS_CLI) {
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
     // Optional: Einbetten nur in erlaubten Quellen (z. B. eigene Domain + FiveM-NUI). Leer = keine Einschränkung,
     // damit Browser und Ingame-Tablet ohne weitere Einstellung funktionieren.
     if (($fa = (string) cfg('frame_ancestors', '')) !== '') {
-        header('Content-Security-Policy: frame-ancestors ' . preg_replace('/[^\w\s:\/\.\-\*\'_]/', '', $fa));
+        header('Content-Security-Policy: frame-ancestors ' . frame_ancestors($fa));
     }
 }

@@ -55,7 +55,7 @@ $b = (new Client(TEST_BASE))->post('/forge.php', ['s' => $r['session'], 'f' => '
 $done = $ext('forgery_result', ['session' => $r['session']]);
 check($b->has('Druckauftrag gesendet') && $done['done'] === true && $done['quality'] === 45 && strlen($done['metadata']['sams_token']) === 40, 'Nach dem Drucken: Item-Daten für das Skript');
 [, $c] = api('forge_result', ['session' => $r['session'], 'license' => 'license:crime']);
-check($c['ok'] && $c['info']['id'] === $done['id'], 'sams_tablet holt dasselbe Blatt ab');
+check($c['ok'] && $c['info']['id'] === $done['id'], 'document_tablet holt dasselbe Blatt ab');
 
 // Schlüssel von außen: ohne Recht keine Spur von Fälschungen
 $int = function (string $action, array $body, string $token) {

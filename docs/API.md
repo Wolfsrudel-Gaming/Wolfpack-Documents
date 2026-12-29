@@ -1,11 +1,13 @@
 # Wolfpack Documents – Andock-Schnittstelle für eigene Skripte
 
 Mit dieser Schnittstelle docken eigene Skripte an Wolfpack Documents an, z. B. eine Stempeluhr, ein Autohaus, ein Flughafen, ein Discord-Bot, ein Blitzer- oder Kennzeichenscanner, ein Gefängnis oder ein eigenes MDT.
+Die Resource heißt seit Version 1.18 `document_tablet`. Ältere Skripte mit `exports.sams_tablet:…` laufen unverändert weiter. Wer noch eine ältere Version auf dem Spielserver hat, schreibt in den Beispielen `sams_tablet`.
+
 Es gibt zwei Wege. Beide nutzen **dieselben Aufrufe** mit denselben Feldern.
 
 | Weg | Für | Anmeldung |
 |---|---|---|
-| **Im Spiel (Lua)** | Resourcen auf einem FiveM-Server, auf dem `sams_tablet` läuft | keine – `sams_tablet` nutzt den Schlüssel des Spielservers |
+| **Im Spiel (Lua)** | Resourcen auf einem FiveM-Server, auf dem `document_tablet` läuft | keine – `document_tablet` nutzt den Schlüssel des Spielservers |
 | **HTTP** | alles außerhalb des Spielservers | eigener Schlüssel unter *Administration → Schnittstellen* |
 
 **Grundsätze**
@@ -37,7 +39,7 @@ Exports nur serverseitig und aus einem Thread aufrufen. Sie warten auf die Antwo
 
 ```lua
 CreateThread(function()
-    local res = exports.sams_tablet:Call('person', { citizen_id = 'ABC123' })
+    local res = exports.document_tablet:Call('person', { citizen_id = 'ABC123' })
     if res.ok and res.wanted then
         print('Achtung, Fahndung! Gefährlichkeit ' .. res.danger)
     end
@@ -49,9 +51,9 @@ end)
 Für jeden Aufruf aus Abschnitt 3 gibt es zusätzlich eine **Kurzform**. Sie steht dort jeweils neben dem Recht, z. B. `ClockIn(data, source?)`:
 
 ```lua
-exports.sams_tablet:ClockIn(source)                                  -- nur eine Spieler-ID: dieser Spieler handelt selbst
-exports.sams_tablet:ClockIn({ citizen_id = 'ABC123' })               -- das Skript stempelt für ein Konto
-exports.sams_tablet:RegisterVehicle({ plate = 'LS204XY', … }, source) -- Angaben und handelnder Spieler
+exports.document_tablet:ClockIn(source)                                  -- nur eine Spieler-ID: dieser Spieler handelt selbst
+exports.document_tablet:ClockIn({ citizen_id = 'ABC123' })               -- das Skript stempelt für ein Konto
+exports.document_tablet:RegisterVehicle({ plate = 'LS204XY', … }, source) -- Angaben und handelnder Spieler
 ```
 
 Ein Aufruf mit `source` verlangt, dass der Spieler am Tablet angemeldet ist. Ist er es nicht, kommt `ok = false`.
@@ -85,7 +87,7 @@ Diese Kurzformen haben eigene Angaben:
 | `HackAlert(where, street, traced)` | Einsatz wie bei einem entdeckten Angriff |
 | `MedicDeath`, `MedicTreatment`, `MedicMedication`, `MedicVitals` | Medic-Skripte (Abschnitt 7) |
 
-**Ereignisse im Spiel.** `sams_tablet` fragt alle 10 Sekunden neue Ereignisse ab und gibt sie als Server-Events weiter. Einstellbar sind `Config.EventRelay` und `Config.EventRelayInterval`.
+**Ereignisse im Spiel.** `document_tablet` fragt alle 10 Sekunden neue Ereignisse ab und gibt sie als Server-Events weiter. Einstellbar sind `Config.EventRelay` und `Config.EventRelayInterval`.
 
 ```lua
 AddEventHandler('sams:event', function(name, data, id) end)            -- alle Ereignisse
@@ -130,7 +132,7 @@ const res = await fetch(`${SAMS_URL}/integration.php?action=alert`, {
 ```
 
 ```lua
--- Lua auf einem Server OHNE sams_tablet (z. B. anderer Spielserver nur mit Integrationsschlüssel)
+-- Lua auf einem Server OHNE document_tablet (z. B. anderer Spielserver nur mit Integrationsschlüssel)
 PerformHttpRequest(url .. '/integration.php?action=verify&code=ABCD1234', function(status, body)
     local res = json.decode(body or '{}')
 end, 'GET', '', { Authorization = 'Bearer ' .. token })
@@ -163,7 +165,7 @@ end, 'GET', '', { Authorization = 'Bearer ' .. token })
 **Fehler.** Immer `ok = false` mit einem Text in `error`. Fehlen Pflichtangaben, stehen sie zusätzlich in `missing`. Bei falschen Werten nennt der Text die möglichen.
 
 ```lua
-local res = exports.sams_tablet:RegisterVehicle({ faction = 'DMV', plate = plate, model = model })
+local res = exports.document_tablet:RegisterVehicle({ faction = 'DMV', plate = plate, model = model })
 if not res.ok then print('Anmeldung fehlgeschlagen: ' .. res.error) return end
 print('Angemeldet unter Nummer ' .. res.vehicle.id)
 ```
@@ -177,8 +179,8 @@ print('Angemeldet unter Nummer ' .. res.vehicle.id)
 RegisterNetEvent('stempeluhr:benutzen', function()
     local src = source
     CreateThread(function()
-        local an = not exports.sams_tablet:IsOnDuty(src)
-        local res = an and exports.sams_tablet:ClockIn(src) or exports.sams_tablet:ClockOut(src)
+        local an = not exports.document_tablet:IsOnDuty(src)
+        local res = an and exports.document_tablet:ClockIn(src) or exports.document_tablet:ClockOut(src)
         TriggerClientEvent('ox_lib:notify', src, { description = res.ok and (an and 'Eingestempelt' or 'Ausgestempelt, ' .. res.duration) or res.error })
     end)
 end)
@@ -188,7 +190,7 @@ end)
 
 ```lua
 AddEventHandler('autohaus:verkauft', function(spieler, fahrzeug)
-    exports.sams_tablet:RegisterVehicle({
+    exports.document_tablet:RegisterVehicle({
         faction = 'DMV', plate = fahrzeug.plate, model = fahrzeug.label, color = fahrzeug.color,
         citizen_id = spieler.identifier, name = spieler.name, valid_until = os.date('%Y-%m-%d', os.time() + 180 * 86400),
     })
@@ -199,30 +201,30 @@ end)
 
 ```lua
 -- einmal beim Kauf
-exports.sams_tablet:RegisterVehicle({ faction = 'DMV', class = 'air', plate = 'N-PRIV7', model = 'Mammatus', citizen_id = 'ABC123', name = 'Max Muster' })
+exports.document_tablet:RegisterVehicle({ faction = 'DMV', class = 'air', plate = 'N-PRIV7', model = 'Mammatus', citizen_id = 'ABC123', name = 'Max Muster' })
 
 -- am Schalter, im Cockpit und nach der Landung
-local plan = exports.sams_tablet:FileFlight({ faction = 'TAS', registration = 'N-PRIV7', pilot_name = 'Max Muster', from = 'LSIA', to = 'Sandy Shores', persons = 2 })
-exports.sams_tablet:StartFlight({ id = plan.flight.id })
-local ende = exports.sams_tablet:EndFlight({ id = plan.flight.id, to = 'Sandy Shores' })
+local plan = exports.document_tablet:FileFlight({ faction = 'TAS', registration = 'N-PRIV7', pilot_name = 'Max Muster', from = 'LSIA', to = 'Sandy Shores', persons = 2 })
+exports.document_tablet:StartFlight({ id = plan.flight.id })
+local ende = exports.document_tablet:EndFlight({ id = plan.flight.id, to = 'Sandy Shores' })
 print('Flugzeit: ' .. ende.flight.minutes .. ' Minuten')
 ```
 
 **Rettungshubschrauber** aus der Flotte. Ohne Anmeldung legt `StartFlight` den Flug selbst an, nach der Landung steht er im Flugbuch:
 
 ```lua
-exports.sams_tablet:RegisterAircraft({ faction = 'TAS', callsign = 'Air Rescue 2', registration = 'N-TAS2', kind = 'Hubschrauber', model = 'Maverick', maintenance_hours = 50 })
-exports.sams_tablet:StartFlight({ aircraft = 'Air Rescue 2', mission = 'Windenbergung Mount Chiliad' }, source)   -- source = Pilot/in
-exports.sams_tablet:EndFlight({ aircraft = 'Air Rescue 2', winch_ops = 1 }, source)
+exports.document_tablet:RegisterAircraft({ faction = 'TAS', callsign = 'Air Rescue 2', registration = 'N-TAS2', kind = 'Hubschrauber', model = 'Maverick', maintenance_hours = 50 })
+exports.document_tablet:StartFlight({ aircraft = 'Air Rescue 2', mission = 'Windenbergung Mount Chiliad' }, source)   -- source = Pilot/in
+exports.document_tablet:EndFlight({ aircraft = 'Air Rescue 2', winch_ops = 1 }, source)
 ```
 
 **Gefängnis:** Einlieferung mit Akteneintrag, Entlassung nach Ablauf:
 
 ```lua
-exports.sams_tablet:CustodyIntake({ faction = 'LSPD', citizen_id = cid, name = name, reason = 'Raub § 7', jail_units = 30, close_wanted = true }, source)
-exports.sams_tablet:AddRecordEntry({ faction = 'LSPD', citizen_id = cid, title = 'Haftantritt', content = '30 Einheiten, Zelle 4', create = true, first_name = vorname, last_name = nachname }, source)
+exports.document_tablet:CustodyIntake({ faction = 'LSPD', citizen_id = cid, name = name, reason = 'Raub § 7', jail_units = 30, close_wanted = true }, source)
+exports.document_tablet:AddRecordEntry({ faction = 'LSPD', citizen_id = cid, title = 'Haftantritt', content = '30 Einheiten, Zelle 4', create = true, first_name = vorname, last_name = nachname }, source)
 -- später
-exports.sams_tablet:ReleaseCustody({ citizen_id = cid, note = 'Haftzeit verbüßt' })
+exports.document_tablet:ReleaseCustody({ citizen_id = cid, note = 'Haftzeit verbüßt' })
 ```
 
 **Discord-Bot** stellt jemanden ein (HTTP):
@@ -269,7 +271,7 @@ Recht: keins
 Antwort: `name, version, time, scopes[], factions[]`
 
 ```lua
-local res = exports.sams_tablet:Call('ping')
+local res = exports.document_tablet:Call('ping')
 ```
 
 #### `factions` – Fraktionen und ihre Module
@@ -279,7 +281,7 @@ Recht: keins
 Antwort: `factions[] {id, code, short, name, kind, modules[]}`
 
 ```lua
-local res = exports.sams_tablet:Call('factions')
+local res = exports.document_tablet:Call('factions')
 ```
 
 #### `help` – Selbstauskunft: welche Aufrufe gibt es?
@@ -293,7 +295,7 @@ Recht: keins
 Antwort: `calls[] {call, area, title, scope}`; mit `call` auch `params[] {name, required, text}, returns, example`
 
 ```lua
-local res = exports.sams_tablet:Call('help', { call = 'flight_plan' })
+local res = exports.document_tablet:Call('help', { call = 'flight_plan' })
 ```
 
 #### `events` – Ereignisse abholen (siehe Abschnitt 4)
@@ -308,7 +310,7 @@ Recht: `events.read`
 Antwort: `last_id, events[]`
 
 ```lua
-local res = exports.sams_tablet:Call('events', { since = -1 })
+local res = exports.document_tablet:Call('events', { since = -1 })
 ```
 
 ### Dienst: ein- und ausstempeln
@@ -333,7 +335,7 @@ Ist das Konto schon im Dienst, bleibt die laufende Schicht unverändert (`change
 Antwort: `user_id, name, on_duty, changed, since`
 
 ```lua
-local res = exports.sams_tablet:Call('clock_in', { citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('clock_in', { citizen_id = 'ABC123' })
 ```
 
 #### `clock_out` – Ausstempeln
@@ -352,7 +354,7 @@ Recht: `duty.write` · Lua: `ClockOut(data, source?)`
 Antwort: `user_id, name, on_duty, changed, seconds, duration`
 
 ```lua
-local res = exports.sams_tablet:Call('clock_out', { citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('clock_out', { citizen_id = 'ABC123' })
 ```
 
 #### `duty` – Wer ist im Dienst?
@@ -366,7 +368,7 @@ Recht: `duty.read`
 Antwort: `count, on_duty[] {user_id, name, badge, rank, faction, since, seconds, fms}`
 
 ```lua
-local res = exports.sams_tablet:Call('duty', { faction = 'LSPD' })
+local res = exports.document_tablet:Call('duty', { faction = 'LSPD' })
 ```
 
 #### `duty_set` – Dienst an oder aus (Kurzform für beide)
@@ -383,7 +385,7 @@ Recht: `duty.write`
 Antwort: `user_id, on_duty, since`
 
 ```lua
-local res = exports.sams_tablet:Call('duty_set', { username = 'm.muster', on = true })
+local res = exports.document_tablet:Call('duty_set', { username = 'm.muster', on = true })
 ```
 
 #### `duty_times` – Dienstzeiten auswerten
@@ -404,7 +406,7 @@ Recht: `duty.read` · Lua: `GetDutyTimes(data, source?)`
 Antwort: `from, to, totals[] {user_id, name, badge, rank, seconds, duration}`; bei einem Konto auch `sessions[]`
 
 ```lua
-local res = exports.sams_tablet:Call('duty_times', { faction = 'LSPD', from = '2026-01-01', to = '2026-01-31' })
+local res = exports.document_tablet:Call('duty_times', { faction = 'LSPD', from = '2026-01-01', to = '2026-01-31' })
 ```
 
 #### `duty_add` – Dienstzeit nachtragen
@@ -425,7 +427,7 @@ Recht: `duty.write` · Lua: `AddDutyTime(data, source?)`
 Antwort: `id, user_id, seconds`
 
 ```lua
-local res = exports.sams_tablet:Call('duty_add', { badge = '204', started_at = '2026-01-05 18:00', ended_at = '2026-01-05 22:30', note = 'Serverabsturz' })
+local res = exports.document_tablet:Call('duty_add', { badge = '204', started_at = '2026-01-05 18:00', ended_at = '2026-01-05 22:30', note = 'Serverabsturz' })
 ```
 
 ### Personal verwalten
@@ -443,7 +445,7 @@ Recht: `users.read` · Lua: `GetOrganisation(data, source?)`
 Antwort: `factions[] {…, ranks[] {id, name, short, level, protected}, departments[], qualifications[]}`
 
 ```lua
-local res = exports.sams_tablet:Call('organisation', { faction = 'LSPD' })
+local res = exports.document_tablet:Call('organisation', { faction = 'LSPD' })
 ```
 
 #### `users` – Personalliste
@@ -461,7 +463,7 @@ Recht: `users.read` · Lua: `GetStaff(data, source?)`
 Antwort: `users[] {user_id, username, name, badge, rank, departments[], qualifications[], citizen_id, discord_id, active, on_duty}`
 
 ```lua
-local res = exports.sams_tablet:Call('users', { faction = 'LSPD', rank = 'Sergeant' })
+local res = exports.document_tablet:Call('users', { faction = 'LSPD', rank = 'Sergeant' })
 ```
 
 #### `user` – Ein Konto
@@ -479,7 +481,7 @@ Recht: `users.read` · Lua: `GetAccount(data, source?)`
 Antwort: `user {…}` wie bei `users`
 
 ```lua
-local res = exports.sams_tablet:Call('user', { discord_id = '123456789012345678' })
+local res = exports.document_tablet:Call('user', { discord_id = '123456789012345678' })
 ```
 
 #### `user_create` – Konto anlegen (Einstellung)
@@ -505,7 +507,7 @@ Das Startpasswort steht nur in dieser einen Antwort. Beim ersten Anmelden muss e
 Antwort: `user {…}, username, password`
 
 ```lua
-local res = exports.sams_tablet:Call('user_create', { faction = 'LSPD', name = 'Max Muster', rank = 'Officer', badge = '204', citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('user_create', { faction = 'LSPD', name = 'Max Muster', rank = 'Officer', badge = '204', citizen_id = 'ABC123' })
 ```
 
 #### `user_update` – Konto ändern
@@ -526,7 +528,7 @@ Recht: `users.write` · Lua: `UpdateUser(data, source?)`
 Antwort: `changed, user {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('user_update', { badge = '204', set = { badge = '118', add_qualifications = { 'Erste Hilfe' } } })
+local res = exports.document_tablet:Call('user_update', { badge = '204', set = { badge = '118', add_qualifications = { 'Erste Hilfe' } } })
 ```
 
 #### `user_rank` – Befördern oder zurückstufen
@@ -546,7 +548,7 @@ Recht: `users.write` · Lua: `SetRank(data, source?)`
 Antwort: `changed, user {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('user_rank', { citizen_id = 'ABC123', step = 1 })
+local res = exports.document_tablet:Call('user_rank', { citizen_id = 'ABC123', step = 1 })
 ```
 
 #### `user_lock` – Konto sperren (z. B. Entlassung)
@@ -567,7 +569,7 @@ Beendet laufenden Dienst und alle Sitzungen.
 Antwort: `user_id, active`
 
 ```lua
-local res = exports.sams_tablet:Call('user_lock', { username = 'm.muster', reason = 'Kündigung' })
+local res = exports.document_tablet:Call('user_lock', { username = 'm.muster', reason = 'Kündigung' })
 ```
 
 #### `user_unlock` – Konto entsperren
@@ -585,7 +587,7 @@ Recht: `users.write` · Lua: `UnlockUser(data, source?)`
 Antwort: `user_id, active`
 
 ```lua
-local res = exports.sams_tablet:Call('user_unlock', { username = 'm.muster' })
+local res = exports.document_tablet:Call('user_unlock', { username = 'm.muster' })
 ```
 
 #### `personnel_add` – Eintrag in die Personalakte
@@ -608,7 +610,7 @@ Recht: `users.write` · Lua: `AddPersonnelEntry(data, source?)`
 Antwort: `user_id, kind`
 
 ```lua
-local res = exports.sams_tablet:Call('personnel_add', { badge = '204', title = 'Schießtraining bestanden', text = '48 von 50 Treffern' })
+local res = exports.document_tablet:Call('personnel_add', { badge = '204', title = 'Schießtraining bestanden', text = '48 von 50 Treffern' })
 ```
 
 ### Dienstplan
@@ -628,7 +630,7 @@ Recht: `roster.read` · Lua: `GetRoster(data, source?)`
 Antwort: `shifts[] {id, title, department, starts_at, ends_at, min_staff, max_staff, staff[]}`
 
 ```lua
-local res = exports.sams_tablet:Call('roster', { faction = 'LSFD' })
+local res = exports.document_tablet:Call('roster', { faction = 'LSFD' })
 ```
 
 #### `shift_save` – Schicht anlegen oder ändern
@@ -650,7 +652,7 @@ Recht: `roster.write` · Lua: `SaveShift(data, source?)`
 Antwort: `id, created`
 
 ```lua
-local res = exports.sams_tablet:Call('shift_save', { faction = 'LSFD', title = 'Nachtwache', starts_at = '2026-01-10 20:00', ends_at = '2026-01-11 02:00', min_staff = 3 })
+local res = exports.document_tablet:Call('shift_save', { faction = 'LSFD', title = 'Nachtwache', starts_at = '2026-01-10 20:00', ends_at = '2026-01-11 02:00', min_staff = 3 })
 ```
 
 #### `shift_assign` – In eine Schicht ein- oder austragen
@@ -670,7 +672,7 @@ Recht: `roster.write` · Lua: `AssignShift(data, source?)`
 Antwort: `shift {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('shift_assign', { id = 12, badge = '204' })
+local res = exports.document_tablet:Call('shift_assign', { id = 12, badge = '204' })
 ```
 
 #### `shift_delete` – Schicht löschen
@@ -684,7 +686,7 @@ Recht: `roster.write` · Lua: `DeleteShift(data, source?)`
 Antwort: `id`
 
 ```lua
-local res = exports.sams_tablet:Call('shift_delete', { id = 12 })
+local res = exports.document_tablet:Call('shift_delete', { id = 12 })
 ```
 
 ### Akten schreiben
@@ -706,7 +708,7 @@ Recht: `records.read` · Lua: `FindRecords(data, source?)`
 Antwort: `records[] {record_id, person, citizen_id, dob, phone, address, flags, extra, faction_id, url}`
 
 ```lua
-local res = exports.sams_tablet:Call('records', { q = 'Muster', faction = 'LSPD' })
+local res = exports.document_tablet:Call('records', { q = 'Muster', faction = 'LSPD' })
 ```
 
 #### `record` – Akte mit Einträgen und Vorgängen lesen
@@ -723,7 +725,7 @@ Recht: `records.read` · Lua: `GetRecord(data, source?)`
 Antwort: `record {…}, entries[] {id, type, title, content, occurred_at, author, case_id}, cases[]`
 
 ```lua
-local res = exports.sams_tablet:Call('record', { faction = 'LSPD', citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('record', { faction = 'LSPD', citizen_id = 'ABC123' })
 ```
 
 #### `record_save` – Akte anlegen oder ändern
@@ -754,7 +756,7 @@ Gibt es zur Bürger-ID schon eine Akte, werden nur die mitgesendeten Felder geä
 Antwort: `record_id, created`
 
 ```lua
-local res = exports.sams_tablet:Call('record_save', { faction = 'LSPD', citizen_id = 'ABC123', first_name = 'Max', last_name = 'Muster', dob = '1990-04-12', phone = '555-0142' })
+local res = exports.document_tablet:Call('record_save', { faction = 'LSPD', citizen_id = 'ABC123', first_name = 'Max', last_name = 'Muster', dob = '1990-04-12', phone = '555-0142' })
 ```
 
 #### `entry_create` – Akteneintrag schreiben
@@ -776,7 +778,7 @@ Recht: `entries.write`
 Antwort: `entry_id, record_id, record_created, type`
 
 ```lua
-local res = exports.sams_tablet:Call('entry_create', { faction = 'LSPD', citizen_id = 'ABC123', type = 'Verkehrskontrolle', title = 'Geschwindigkeit 82 bei 50', content = 'Blitzer Vespucci Blvd', create = true, first_name = 'Max', last_name = 'Muster' })
+local res = exports.document_tablet:Call('entry_create', { faction = 'LSPD', citizen_id = 'ABC123', type = 'Verkehrskontrolle', title = 'Geschwindigkeit 82 bei 50', content = 'Blitzer Vespucci Blvd', create = true, first_name = 'Max', last_name = 'Muster' })
 ```
 
 #### `entry_update` – Akteneintrag ändern oder ergänzen
@@ -797,7 +799,7 @@ Skripte ändern und löschen nur Einträge, die ein Skript angelegt hat. Ein Kon
 Antwort: `entry_id, record_id`
 
 ```lua
-local res = exports.sams_tablet:Call('entry_update', { entry_id = 88, content = 'Bußgeld bezahlt.', append = true })
+local res = exports.document_tablet:Call('entry_update', { entry_id = 88, content = 'Bußgeld bezahlt.', append = true })
 ```
 
 #### `entry_delete` – Akteneintrag löschen
@@ -811,7 +813,7 @@ Recht: `entries.write` · Lua: `RemoveRecordEntry(data, source?)`
 Antwort: `entry_id, record_id`
 
 ```lua
-local res = exports.sams_tablet:Call('entry_delete', { entry_id = 88 })
+local res = exports.document_tablet:Call('entry_delete', { entry_id = 88 })
 ```
 
 #### `cases` – Vorgänge (Fallakten) suchen
@@ -830,7 +832,7 @@ Recht: `records.read` · Lua: `GetCases(data, source?)`
 Antwort: `cases[] {id, number, status, title, kind, incident_at, location, person, citizen_id, record_id}`
 
 ```lua
-local res = exports.sams_tablet:Call('cases', { faction = 'LSPD', status = 'open' })
+local res = exports.document_tablet:Call('cases', { faction = 'LSPD', status = 'open' })
 ```
 
 #### `case_create` – Vorgang anlegen
@@ -854,7 +856,7 @@ Recht: `records.write` · Lua: `CreateCase(data, source?)`
 Antwort: `id, number, record_id`
 
 ```lua
-local res = exports.sams_tablet:Call('case_create', { faction = 'LSPD', citizen_id = 'ABC123', title = 'Einbruch Juwelier Vangelico', location = 'Rockford Hills' })
+local res = exports.document_tablet:Call('case_create', { faction = 'LSPD', citizen_id = 'ABC123', title = 'Einbruch Juwelier Vangelico', location = 'Rockford Hills' })
 ```
 
 #### `case_update` – Vorgang ändern, abschließen, wieder öffnen
@@ -871,7 +873,7 @@ Recht: `records.write` · Lua: `UpdateCase(data, source?)`
 Antwort: `id, number, status`
 
 ```lua
-local res = exports.sams_tablet:Call('case_update', { id = 31, status = 'closed', summary = 'Täter gefasst' })
+local res = exports.document_tablet:Call('case_update', { id = 31, status = 'closed', summary = 'Täter gefasst' })
 ```
 
 ### Dokumente ausstellen, prüfen, drucken
@@ -889,7 +891,7 @@ Recht: `documents.read`
 Antwort: `found, status, expired, type, number, issued_at, valid_until, issuer, patient, url`
 
 ```lua
-local res = exports.sams_tablet:Call('verify', { code = 'ABCD1234' })
+local res = exports.document_tablet:Call('verify', { code = 'ABCD1234' })
 ```
 
 #### `documents` – Dokumente einer Person (nur Eckdaten)
@@ -904,7 +906,7 @@ Recht: `documents.read`
 Antwort: `documents[] {id, type, title, number, status, issued_at, valid_until, verify_url, faction}`
 
 ```lua
-local res = exports.sams_tablet:Call('documents', { citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('documents', { citizen_id = 'ABC123' })
 ```
 
 #### `document_options` – Dokumentarten und Felder
@@ -919,7 +921,7 @@ Recht: `documents.write` · Lua: `GetDocumentOptions(data, source?)`
 Antwort: `types[] {type, title, category, person}`; mit `type` stattdessen `person, fields[] {name, label, type, required, options, columns}`
 
 ```lua
-local res = exports.sams_tablet:Call('document_options', { faction = 'LSPD', type = 'pd_strafzettel' })
+local res = exports.document_tablet:Call('document_options', { faction = 'LSPD', type = 'pd_strafzettel' })
 ```
 
 #### `document_create` – Dokument ausstellen
@@ -944,7 +946,7 @@ Es gelten alle Regeln des Portals: Pflichtfelder, Gebührenordnung, gesperrte Li
 Antwort: `pending, id, number, title, verify_code, verify_url, valid_until, print?`; bei Freigabepflicht `pending, draft_id`
 
 ```lua
-local res = exports.sams_tablet:Call('document_create', { faction = 'SAMS', type = 'schreiben', as = 'm.muster', citizen_id = 'ABC123', fields = { subject = 'Bescheinigung', body = 'Hiermit bestätigen wir …' } })
+local res = exports.document_tablet:Call('document_create', { faction = 'SAMS', type = 'schreiben', as = 'm.muster', citizen_id = 'ABC123', fields = { subject = 'Bescheinigung', body = 'Hiermit bestätigen wir …' } })
 ```
 
 #### `document_revoke` – Dokument stornieren
@@ -963,7 +965,7 @@ Zieht auch die Folgen zurück: Fahndung aus einem Haftbefehl, offene Rechnung im
 Antwort: `id, number, status`
 
 ```lua
-local res = exports.sams_tablet:Call('document_revoke', { number = 'LSPD-RE-2026-00042', reason = 'Falsche Person' })
+local res = exports.document_tablet:Call('document_revoke', { number = 'LSPD-RE-2026-00042', reason = 'Falsche Person' })
 ```
 
 #### `printers` – Drucker
@@ -979,7 +981,7 @@ Im Spiel nur die Drucker dieses Servers, über HTTP alle.
 Antwort: `printers[] {id, name, location, server, faction_id}`
 
 ```lua
-local res = exports.sams_tablet:Call('printers', { faction = 'LSPD' })
+local res = exports.document_tablet:Call('printers', { faction = 'LSPD' })
 ```
 
 #### `document_print` – Dokument an einem Drucker ausgeben
@@ -998,7 +1000,7 @@ Recht: `documents.write` · Lua: `PrintDocument(data, source?)`
 Antwort: `job_id, printer, copies`
 
 ```lua
-local res = exports.sams_tablet:Call('document_print', { document_id = 512, printer = 'Empfang' })
+local res = exports.document_tablet:Call('document_print', { document_id = 512, printer = 'Empfang' })
 ```
 
 ### Rechnungen und Bußgelder
@@ -1019,7 +1021,7 @@ Recht: `invoices.read` · Lua: `GetInvoices(data, source?)`
 Antwort: `invoices[] {id, number, amount, pay_status, person, citizen_id, issued_at, paid_at}, sum`
 
 ```lua
-local res = exports.sams_tablet:Call('invoices', { citizen_id = 'ABC123', pay_status = 'open' })
+local res = exports.document_tablet:Call('invoices', { citizen_id = 'ABC123', pay_status = 'open' })
 ```
 
 #### `invoice_create` – Rechnung oder Bußgeld ausstellen
@@ -1042,7 +1044,7 @@ Recht: `invoices.write` · Lua: `CreateInvoice(data, source?)`
 Antwort: `id, number, amount, pay_status, verify_url, sent, bill_id` oder `send_error`
 
 ```lua
-local res = exports.sams_tablet:Call('invoice_create', { faction = 'LSPD', as = 'm.muster', citizen_id = 'ABC123', items = { { text = 'Geschwindigkeitsüberschreitung', price = 350, reason = 'Blitzer, 82 bei 50' } }, send = true })
+local res = exports.document_tablet:Call('invoice_create', { faction = 'LSPD', as = 'm.muster', citizen_id = 'ABC123', items = { { text = 'Geschwindigkeitsüberschreitung', price = 350, reason = 'Blitzer, 82 bei 50' } }, send = true })
 ```
 
 #### `invoice_status` – Bezahlt, offen oder gemahnt setzen
@@ -1059,7 +1061,7 @@ Recht: `invoices.write` · Lua: `SetInvoiceStatus(data, source?)`
 Antwort: `id, number, amount, pay_status, dunning_level`
 
 ```lua
-local res = exports.sams_tablet:Call('invoice_status', { number = 'LSPD-RE-2026-00042', pay_status = 'paid' })
+local res = exports.document_tablet:Call('invoice_status', { number = 'LSPD-RE-2026-00042', pay_status = 'paid' })
 ```
 
 ### Fahrzeuge anmelden
@@ -1083,7 +1085,7 @@ Recht: `vehicles.read` · Lua: `GetVehicles(data, source?)`
 Antwort: `vehicles[] {id, plate, class, model, color, vin, owner, owner_citizen_id, status, valid_until, expired}`
 
 ```lua
-local res = exports.sams_tablet:Call('vehicles', { citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('vehicles', { citizen_id = 'ABC123' })
 ```
 
 #### `vehicle_save` – Fahrzeug anmelden oder ändern
@@ -1111,7 +1113,7 @@ Ist das Kennzeichen schon angemeldet, werden nur die mitgesendeten Felder geänd
 Antwort: `created, vehicle {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('vehicle_save', { faction = 'DMV', plate = 'LS 204 XY', model = 'Bravado Buffalo', color = 'schwarz', citizen_id = 'ABC123', name = 'Max Muster', valid_until = '2027-01-31' })
+local res = exports.document_tablet:Call('vehicle_save', { faction = 'DMV', plate = 'LS 204 XY', model = 'Bravado Buffalo', color = 'schwarz', citizen_id = 'ABC123', name = 'Max Muster', valid_until = '2027-01-31' })
 ```
 
 #### `vehicle_status` – Abmelden, gestohlen oder beschlagnahmt melden
@@ -1129,7 +1131,7 @@ Recht: `vehicles.write` · Lua: `SetVehicleStatus(data, source?)`
 Antwort: `vehicle {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('vehicle_status', { plate = 'LS 204 XY', status = 'stolen', note = 'Anzeige vom Halter' })
+local res = exports.document_tablet:Call('vehicle_status', { plate = 'LS 204 XY', status = 'stolen', note = 'Anzeige vom Halter' })
 ```
 
 ### Flugzeuge und Flüge anmelden
@@ -1153,7 +1155,7 @@ Recht: `flights.read` · Lua: `GetAircraft(data, source?)`
 Antwort: `aircraft[] {id, callsign, registration, kind, model, status, hours_total, maintenance_at_hours, maintenance_due, airborne}`
 
 ```lua
-local res = exports.sams_tablet:Call('aircraft', { faction = 'TAS' })
+local res = exports.document_tablet:Call('aircraft', { faction = 'TAS' })
 ```
 
 #### `aircraft_save` – Flugzeug oder Hubschrauber anmelden, ändern
@@ -1177,7 +1179,7 @@ Recht: `flights.write` · Lua: `RegisterAircraft(data, source?)`
 Antwort: `created, aircraft {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('aircraft_save', { faction = 'TAS', callsign = 'Air Rescue 2', registration = 'N-TAS2', kind = 'Flugzeug', model = 'Mammatus', maintenance_hours = 50 })
+local res = exports.document_tablet:Call('aircraft_save', { faction = 'TAS', callsign = 'Air Rescue 2', registration = 'N-TAS2', kind = 'Flugzeug', model = 'Mammatus', maintenance_hours = 50 })
 ```
 
 #### `aircraft_status` – Einsatzbereit, in Wartung oder außer Dienst
@@ -1195,7 +1197,7 @@ Recht: `flights.write` · Lua: `SetAircraftStatus(data, source?)`
 Antwort: `aircraft {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('aircraft_status', { aircraft = 'N-TAS2', status = 'defect', note = 'Triebwerk' })
+local res = exports.document_tablet:Call('aircraft_status', { aircraft = 'N-TAS2', status = 'defect', note = 'Triebwerk' })
 ```
 
 #### `aircraft_maintenance` – Wartung durchgeführt
@@ -1213,7 +1215,7 @@ Setzt den Status auf einsatzbereit und die nächste Wartung nach dem Intervall.
 Antwort: `aircraft {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('aircraft_maintenance', { aircraft = 'N-TAS2' })
+local res = exports.document_tablet:Call('aircraft_maintenance', { aircraft = 'N-TAS2' })
 ```
 
 #### `flights` – Angemeldete Flüge
@@ -1230,7 +1232,7 @@ Recht: `flights.read` · Lua: `GetFlights(data, source?)`
 Antwort: `flights[] {id, status, callsign, registration, pilot, crew, persons, mission, from, to, departure_at, started_at, ended_at, minutes}`
 
 ```lua
-local res = exports.sams_tablet:Call('flights', { status = 'active' })
+local res = exports.document_tablet:Call('flights', { status = 'active' })
 ```
 
 #### `flight_plan` – Flug anmelden
@@ -1259,7 +1261,7 @@ Je Luftfahrzeug ist nur ein offener Flug möglich. Defekte Maschinen und Maschin
 Antwort: `flight {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('flight_plan', { faction = 'TAS', registration = 'N-PRIV7', pilot_name = 'Max Muster', from = 'LSIA', to = 'Sandy Shores', departure_at = '2026-01-10 19:30', persons = 2 })
+local res = exports.document_tablet:Call('flight_plan', { faction = 'TAS', registration = 'N-PRIV7', pilot_name = 'Max Muster', from = 'LSIA', to = 'Sandy Shores', departure_at = '2026-01-10 19:30', persons = 2 })
 ```
 
 #### `flight_start` – Flug starten
@@ -1278,7 +1280,7 @@ Ohne Anmeldung wird der Flug angelegt und sofort gestartet. Dann gelten zusätzl
 Antwort: `flight {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('flight_start', { aircraft = 'N-TAS2' })
+local res = exports.document_tablet:Call('flight_start', { aircraft = 'N-TAS2' })
 ```
 
 #### `flight_end` – Flug beenden (Landung)
@@ -1300,7 +1302,7 @@ Recht: `flights.write` · Lua: `EndFlight(data, source?)`
 Antwort: `flight {…}, logged` (`true` = steht im Flugbuch)
 
 ```lua
-local res = exports.sams_tablet:Call('flight_end', { aircraft = 'N-TAS2', to = 'LSIA' })
+local res = exports.document_tablet:Call('flight_end', { aircraft = 'N-TAS2', to = 'LSIA' })
 ```
 
 #### `flight_cancel` – Flug absagen
@@ -1318,7 +1320,7 @@ Recht: `flights.write` · Lua: `CancelFlight(data, source?)`
 Antwort: `id`
 
 ```lua
-local res = exports.sams_tablet:Call('flight_cancel', { id = 7, note = 'Wetter' })
+local res = exports.document_tablet:Call('flight_cancel', { id = 7, note = 'Wetter' })
 ```
 
 #### `flight_log` – Flug im Flugbuch nachtragen
@@ -1343,7 +1345,7 @@ Recht: `flights.write` · Lua: `LogFlight(data, source?)`
 Antwort: `id, aircraft {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('flight_log', { aircraft = 'N-TAS2', minutes = 45, mission = 'Suche Mount Chiliad', winch_ops = 1 })
+local res = exports.document_tablet:Call('flight_log', { aircraft = 'N-TAS2', minutes = 45, mission = 'Suche Mount Chiliad', winch_ops = 1 })
 ```
 
 #### `flight_book` – Flugbuch lesen
@@ -1361,7 +1363,7 @@ Recht: `flights.read` · Lua: `GetFlightBook(data, source?)`
 Antwort: `entries[] {id, date, callsign, registration, pilot, crew, mission, from, to, minutes, winch_ops, landings}`
 
 ```lua
-local res = exports.sams_tablet:Call('flight_book', { aircraft = 'N-TAS2', limit = 20 })
+local res = exports.document_tablet:Call('flight_book', { aircraft = 'N-TAS2', limit = 20 })
 ```
 
 ### Personen, Fahndung, Haft, Asservaten
@@ -1377,7 +1379,7 @@ Recht: `persons.read`
 Antwort: `wanted, warrant, danger, license_driver, license_weapon, permits[], licenses[], name, dob, records[]` (ohne Rettungsdienst)
 
 ```lua
-local res = exports.sams_tablet:Call('person', { citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('person', { citizen_id = 'ABC123' })
 ```
 
 #### `wanted` – Fahndung und Kennzeichen abfragen
@@ -1392,7 +1394,7 @@ Recht: `wanted.read`
 Antwort: `wanted, entries[], registry[], flagged[]`
 
 ```lua
-local res = exports.sams_tablet:Call('wanted', { plate = 'LS 204 XY' })
+local res = exports.document_tablet:Call('wanted', { plate = 'LS 204 XY' })
 ```
 
 #### `wanted_create` – Fahndung ausschreiben
@@ -1414,7 +1416,7 @@ Recht: `wanted.write`
 Antwort: `id`
 
 ```lua
-local res = exports.sams_tablet:Call('wanted_create', { faction = 'LSPD', plate = 'LS 204 XY', reason = 'Fahrerflucht', danger = 1 })
+local res = exports.document_tablet:Call('wanted_create', { faction = 'LSPD', plate = 'LS 204 XY', reason = 'Fahrerflucht', danger = 1 })
 ```
 
 #### `wanted_close` – Fahndung erledigen
@@ -1429,7 +1431,7 @@ Recht: `wanted.write`
 Antwort: `ok`
 
 ```lua
-local res = exports.sams_tablet:Call('wanted_close', { id = 17, note = 'Fahrzeug sichergestellt' })
+local res = exports.document_tablet:Call('wanted_close', { id = 17, note = 'Fahrzeug sichergestellt' })
 ```
 
 #### `custody` – Haftbuch ansehen
@@ -1446,7 +1448,7 @@ Recht: `custody.read` · Lua: `GetCustody(data, source?)`
 Antwort: `custody[] {id, status, person, citizen_id, reason, jail_units, cell, arrested_at, release_due, released_at}`
 
 ```lua
-local res = exports.sams_tablet:Call('custody', { faction = 'LSPD' })
+local res = exports.document_tablet:Call('custody', { faction = 'LSPD' })
 ```
 
 #### `custody_intake` – In Haft nehmen
@@ -1470,7 +1472,7 @@ Recht: `custody.write` · Lua: `CustodyIntake(data, source?)`
 Antwort: `custody {…}, wanted_closed`
 
 ```lua
-local res = exports.sams_tablet:Call('custody_intake', { faction = 'LSPD', citizen_id = 'ABC123', name = 'Max Muster', reason = 'Raub § 7', jail_units = 30, close_wanted = true })
+local res = exports.document_tablet:Call('custody_intake', { faction = 'LSPD', citizen_id = 'ABC123', name = 'Max Muster', reason = 'Raub § 7', jail_units = 30, close_wanted = true })
 ```
 
 #### `custody_update` – Haft ändern
@@ -1491,7 +1493,7 @@ Recht: `custody.write` · Lua: `UpdateCustody(data, source?)`
 Antwort: `custody {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('custody_update', { citizen_id = 'ABC123', phone_call = true })
+local res = exports.document_tablet:Call('custody_update', { citizen_id = 'ABC123', phone_call = true })
 ```
 
 #### `custody_release` – Entlassen oder überstellen
@@ -1508,7 +1510,7 @@ Recht: `custody.write` · Lua: `ReleaseCustody(data, source?)`
 Antwort: `custody {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('custody_release', { citizen_id = 'ABC123', note = 'Haftzeit verbüßt' })
+local res = exports.document_tablet:Call('custody_release', { citizen_id = 'ABC123', note = 'Haftzeit verbüßt' })
 ```
 
 #### `evidence` – Asservaten suchen
@@ -1527,7 +1529,7 @@ Recht: `evidence.read` · Lua: `GetEvidence(data, source?)`
 Antwort: `evidence[] {id, number, title, category, quantity, storage, status, owner, found_at}`; einzeln auch `description, moves[]`
 
 ```lua
-local res = exports.sams_tablet:Call('evidence', { number = 'AS-2026-0007' })
+local res = exports.document_tablet:Call('evidence', { number = 'AS-2026-0007' })
 ```
 
 #### `evidence_create` – Asservat erfassen
@@ -1552,7 +1554,7 @@ Recht: `evidence.write` · Lua: `AddEvidence(data, source?)`
 Antwort: `evidence {…}` mit neuer Nummer
 
 ```lua
-local res = exports.sams_tablet:Call('evidence_create', { faction = 'LSPD', title = 'Pistole .50', category = 'Waffe', quantity = '1 Stück', storage = 'Waffenschrank', name = 'Max Muster', found_location = 'Grove Street' })
+local res = exports.document_tablet:Call('evidence_create', { faction = 'LSPD', title = 'Pistole .50', category = 'Waffe', quantity = '1 Stück', storage = 'Waffenschrank', name = 'Max Muster', found_location = 'Grove Street' })
 ```
 
 #### `evidence_move` – Asservat entnehmen, einlagern, übergeben, vernichten
@@ -1570,7 +1572,7 @@ Recht: `evidence.write` · Lua: `MoveEvidence(data, source?)`
 Antwort: `evidence {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('evidence_move', { number = 'AS-2026-0007', action = 'handed_over', counterpart = 'DOJ, Staatsanwaltschaft' })
+local res = exports.document_tablet:Call('evidence_move', { number = 'AS-2026-0007', action = 'handed_over', counterpart = 'DOJ, Staatsanwaltschaft' })
 ```
 
 ### Lizenzen und Führerscheine
@@ -1594,7 +1596,7 @@ Recht: `licenses.read` · Lua: `GetLicenses(data, source?)`
 Antwort: `licenses[] {id, type, classes, number, state, issued_on, expires_on, person, citizen_id}` oder `types[]`
 
 ```lua
-local res = exports.sams_tablet:Call('licenses', { citizen_id = 'ABC123' })
+local res = exports.document_tablet:Call('licenses', { citizen_id = 'ABC123' })
 ```
 
 #### `license_issue` – Lizenz erteilen
@@ -1617,7 +1619,7 @@ Recht: `licenses.write` · Lua: `IssueLicense(data, source?)`
 Antwort: `license {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('license_issue', { faction = 'DMV', citizen_id = 'ABC123', name = 'Max Muster', type = 'Führerschein', classes = 'B', expires_on = '2031-01-10' })
+local res = exports.document_tablet:Call('license_issue', { faction = 'DMV', citizen_id = 'ABC123', name = 'Max Muster', type = 'Führerschein', classes = 'B', expires_on = '2031-01-10' })
 ```
 
 #### `license_status` – Verlängern, sperren, entziehen, freigeben
@@ -1638,7 +1640,7 @@ Recht: `licenses.write` · Lua: `SetLicenseStatus(data, source?)`
 Antwort: `license {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('license_status', { citizen_id = 'ABC123', type = 'Führerschein', action = 'suspend', until = '2026-03-01', note = 'Trunkenheit am Steuer' })
+local res = exports.document_tablet:Call('license_status', { citizen_id = 'ABC123', type = 'Führerschein', action = 'suspend', until = '2026-03-01', note = 'Trunkenheit am Steuer' })
 ```
 
 ### Gericht und Gesetze
@@ -1659,7 +1661,7 @@ Recht: `court.read` · Lua: `GetHearings(data, source?)`
 Antwort: `hearings[] {id, title, kind, case_ref, starts_at, room, status, judge, prosecutor, lawyer, participants}`
 
 ```lua
-local res = exports.sams_tablet:Call('hearings', { faction = 'DOJ' })
+local res = exports.document_tablet:Call('hearings', { faction = 'DOJ' })
 ```
 
 #### `hearing_save` – Termin anlegen oder ändern
@@ -1686,7 +1688,7 @@ Ein Saal lässt sich nicht doppelt belegen (Abstand unter einer Stunde).
 Antwort: `created, hearing {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('hearing_save', { faction = 'DOJ', title = 'Staat gegen Muster', starts_at = '2026-01-12 20:00', room = 'Saal 1' })
+local res = exports.document_tablet:Call('hearing_save', { faction = 'DOJ', title = 'Staat gegen Muster', starts_at = '2026-01-12 20:00', room = 'Saal 1' })
 ```
 
 #### `hearing_status` – Termin durchgeführt, vertagt, aufgehoben
@@ -1703,7 +1705,7 @@ Recht: `court.write` · Lua: `SetHearingStatus(data, source?)`
 Antwort: `hearing {…}, new_id?`
 
 ```lua
-local res = exports.sams_tablet:Call('hearing_status', { id = 5, status = 'postponed', new_date = '2026-01-19 20:00' })
+local res = exports.document_tablet:Call('hearing_status', { id = 5, status = 'postponed', new_date = '2026-01-19 20:00' })
 ```
 
 #### `deadline_create` – Frist eintragen
@@ -1723,7 +1725,7 @@ Recht: `court.write` · Lua: `AddDeadline(data, source?)`
 Antwort: `id`
 
 ```lua
-local res = exports.sams_tablet:Call('deadline_create', { faction = 'DOJ', title = 'Einspruch Muster', due_date = '2026-01-24', kind = 'Einspruchsfrist' })
+local res = exports.document_tablet:Call('deadline_create', { faction = 'DOJ', title = 'Einspruch Muster', due_date = '2026-01-24', kind = 'Einspruchsfrist' })
 ```
 
 #### `laws` – Gesetzbuch lesen
@@ -1740,7 +1742,7 @@ Recht: `laws.read`
 Antwort: `codes[], code, sections[] {ref, title, penalty, jail_max, fine_max}`
 
 ```lua
-local res = exports.sams_tablet:Call('laws', { q = 'Raub' })
+local res = exports.document_tablet:Call('laws', { q = 'Raub' })
 ```
 
 ### Behördenanfragen
@@ -1761,7 +1763,7 @@ Recht: `requests.read` · Lua: `GetRequests(data, source?)`
 Antwort: `requests[] {id, from, to, subject, body, person, urgent, status, answer}`
 
 ```lua
-local res = exports.sams_tablet:Call('requests', { faction = 'LSPD', direction = 'in', status = 'open' })
+local res = exports.document_tablet:Call('requests', { faction = 'LSPD', direction = 'in', status = 'open' })
 ```
 
 #### `request_create` – Anfrage an eine andere Behörde
@@ -1782,7 +1784,7 @@ Recht: `requests.write`
 Antwort: `id`
 
 ```lua
-local res = exports.sams_tablet:Call('request_create', { from = 'LSPD', to = 'SAMS', subject = 'Blutentnahme', body = 'Bitte Blutprobe sichern.', urgent = true })
+local res = exports.document_tablet:Call('request_create', { from = 'LSPD', to = 'SAMS', subject = 'Blutentnahme', body = 'Bitte Blutprobe sichern.', urgent = true })
 ```
 
 #### `request_answer` – Anfrage beantworten
@@ -1798,7 +1800,7 @@ Recht: `requests.write` · Lua: `AnswerRequest(data, source?)`
 Antwort: `id, status`
 
 ```lua
-local res = exports.sams_tablet:Call('request_answer', { id = 9, answer = 'Bericht liegt bei.' })
+local res = exports.document_tablet:Call('request_answer', { id = 9, answer = 'Bericht liegt bei.' })
 ```
 
 ### Bürgerportal
@@ -1818,7 +1820,7 @@ Recht: `portal.read` · Lua: `GetAppointments(data, source?)`
 Antwort: `appointments[] {id, status, scheduled_at, location, created_at}`; außerhalb des Rettungsdienstes auch `kind, preferred, name`
 
 ```lua
-local res = exports.sams_tablet:Call('appointments')
+local res = exports.document_tablet:Call('appointments')
 ```
 
 #### `appointment_answer` – Termin bestätigen, ablehnen, erledigen
@@ -1836,7 +1838,7 @@ Recht: `portal.write` · Lua: `AnswerAppointment(data, source?)`
 Antwort: `appointment {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('appointment_answer', { id = 4, status = 'confirmed', scheduled_at = '2026-01-11 18:00' })
+local res = exports.document_tablet:Call('appointment_answer', { id = 4, status = 'confirmed', scheduled_at = '2026-01-11 18:00' })
 ```
 
 #### `applications` – Bewerbungen
@@ -1852,7 +1854,7 @@ Recht: `portal.read` · Lua: `GetApplications(data, source?)`
 Antwort: `applications[] {id, name, age, phone, department, availability, status, created_at}`
 
 ```lua
-local res = exports.sams_tablet:Call('applications')
+local res = exports.document_tablet:Call('applications')
 ```
 
 #### `application_answer` – Bewerber einladen, annehmen, ablehnen
@@ -1868,7 +1870,7 @@ Recht: `portal.write` · Lua: `AnswerApplication(data, source?)`
 Antwort: `id, status`
 
 ```lua
-local res = exports.sams_tablet:Call('application_answer', { id = 3, status = 'invited' })
+local res = exports.document_tablet:Call('application_answer', { id = 3, status = 'invited' })
 ```
 
 ### Geräte, Atemschutz, Tauglichkeit
@@ -1888,7 +1890,7 @@ Recht: `equipment.read` · Lua: `GetEquipment(data, source?)`
 Antwort: `equipment[] {id, name, category, inventory_no, location, status, last_check, next_check, overdue}`
 
 ```lua
-local res = exports.sams_tablet:Call('equipment', { faction = 'LSFD', due = true })
+local res = exports.document_tablet:Call('equipment', { faction = 'LSFD', due = true })
 ```
 
 #### `equipment_save` – Gerät anlegen oder ändern
@@ -1911,7 +1913,7 @@ Recht: `equipment.write` · Lua: `SaveEquipment(data, source?)`
 Antwort: `created, equipment {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('equipment_save', { faction = 'LSFD', name = 'Steckleiter 4-teilig', inventory_no = 'L-014', interval_days = 365 })
+local res = exports.document_tablet:Call('equipment_save', { faction = 'LSFD', name = 'Steckleiter 4-teilig', inventory_no = 'L-014', interval_days = 365 })
 ```
 
 #### `equipment_check` – Prüfung eintragen
@@ -1929,7 +1931,7 @@ Recht: `equipment.write` · Lua: `CheckEquipment(data, source?)`
 Antwort: `equipment {…}` mit neuer Frist
 
 ```lua
-local res = exports.sams_tablet:Call('equipment_check', { inventory_no = 'L-014', result = 'ok' })
+local res = exports.document_tablet:Call('equipment_check', { inventory_no = 'L-014', result = 'ok' })
 ```
 
 #### `breathing` – Ist jemand atemschutztauglich?
@@ -1947,7 +1949,7 @@ Recht: `equipment.read` · Lua: `IsBreathingReady(data, source?)`
 Antwort: `user_id, name, ready, missing[]`
 
 ```lua
-local res = exports.sams_tablet:Call('breathing', { badge = '204' })
+local res = exports.document_tablet:Call('breathing', { badge = '204' })
 ```
 
 #### `breathing_log` – Atemschutzeinsatz oder -übung eintragen
@@ -1969,7 +1971,7 @@ Recht: `equipment.write` · Lua: `LogBreathing(data, source?)`
 Antwort: `id, ready, missing[]`
 
 ```lua
-local res = exports.sams_tablet:Call('breathing_log', { badge = '204', minutes = 25, note = 'Brand Industriegebiet' })
+local res = exports.document_tablet:Call('breathing_log', { badge = '204', minutes = 25, note = 'Brand Industriegebiet' })
 ```
 
 #### `fitness_add` – Tauglichkeitsnachweis eintragen
@@ -1995,7 +1997,7 @@ Nur eintragen, nicht auslesen: Gesundheitsdaten verlassen das Portal nicht.
 Antwort: `id, valid_until`
 
 ```lua
-local res = exports.sams_tablet:Call('fitness_add', { badge = '204', kind = 'pilot', examiner = 'Fliegerarzt LSIA' })
+local res = exports.document_tablet:Call('fitness_add', { badge = '204', kind = 'pilot', examiner = 'Fliegerarzt LSIA' })
 ```
 
 ### Medikamentenbestand
@@ -2016,7 +2018,7 @@ Recht: `stock.read` · Lua: `GetStock(data, source?)`
 Antwort: `articles[] {id, name, stock, unit, min_stock, low, btm, item, item_count}`
 
 ```lua
-local res = exports.sams_tablet:Call('stock', { low = true })
+local res = exports.document_tablet:Call('stock', { low = true })
 ```
 
 #### `stock_move` – Zugang, Entnahme, Verwurf, Korrektur buchen
@@ -2041,7 +2043,7 @@ Eine Entnahme mit Patient schreibt auch den Eintrag „Medikation“ in die Akte
 Antwort: `article {…}` mit neuem Bestand
 
 ```lua
-local res = exports.sams_tablet:Call('stock_move', { item = 'ibuprofen', kind = 'in', quantity = 20, party = 'Lieferung Humane Labs' })
+local res = exports.document_tablet:Call('stock_move', { item = 'ibuprofen', kind = 'in', quantity = 20, party = 'Lieferung Humane Labs' })
 ```
 
 #### `stock_article` – Artikel anlegen oder ändern
@@ -2064,7 +2066,7 @@ Recht: `stock.write` · Lua: `SaveArticle(data, source?)`
 Antwort: `created, article {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('stock_article', { faction = 'SAMS', name = 'Verbandspäckchen', item = 'bandage', min_stock = 30 })
+local res = exports.document_tablet:Call('stock_article', { faction = 'SAMS', name = 'Verbandspäckchen', item = 'bandage', min_stock = 30 })
 ```
 
 ### Einsätze und Objekte
@@ -2084,7 +2086,7 @@ Recht: `dispatch.read` · Lua: `GetIncidents(data, source?)`
 Antwort: `incidents[] {id, ref, number, keyword, title, address, priority, phase, started_at, closed_at, report_id}`
 
 ```lua
-local res = exports.sams_tablet:Call('incidents', { faction = 'LSFD' })
+local res = exports.document_tablet:Call('incidents', { faction = 'LSFD' })
 ```
 
 #### `incident_save` – Einsatz anlegen oder fortschreiben
@@ -2113,7 +2115,7 @@ Mit `phase = 'closed'` werden alle benachrichtigt, die den Einsatzbericht schrei
 Antwort: `created, incident {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('incident_save', { faction = 'LSFD', ref = 'brand-4711', keyword = 'B3', title = 'Lagerhallenbrand', address = 'El Burro Heights', phase = 'dispatch', units = { 'Engine 1', 'Ladder 2' } })
+local res = exports.document_tablet:Call('incident_save', { faction = 'LSFD', ref = 'brand-4711', keyword = 'B3', title = 'Lagerhallenbrand', address = 'El Burro Heights', phase = 'dispatch', units = { 'Engine 1', 'Ladder 2' } })
 ```
 
 #### `joint_create` – Gemeinsamen Einsatzbericht anlegen
@@ -2134,7 +2136,7 @@ Jede beteiligte Behörde wird benachrichtigt und schreibt ihren eigenen Teil.
 Antwort: `id, number, factions[]`
 
 ```lua
-local res = exports.sams_tablet:Call('joint_create', { faction = 'LSFD', title = 'Großbrand Raffinerie', factions = { 'LSPD', 'SAMS' } })
+local res = exports.document_tablet:Call('joint_create', { faction = 'LSFD', title = 'Großbrand Raffinerie', factions = { 'LSPD', 'SAMS' } })
 ```
 
 #### `objects` – Objektpläne suchen
@@ -2150,7 +2152,7 @@ Recht: `objects.read` · Lua: `GetObjects(data, source?)`
 Antwort: `objects[] {id, name, address, kind, risk, hazards, access, contact, next_inspection, x, y, z}`
 
 ```lua
-local res = exports.sams_tablet:Call('objects', { q = 'Tankstelle' })
+local res = exports.document_tablet:Call('objects', { q = 'Tankstelle' })
 ```
 
 #### `object_save` – Objektplan anlegen oder ändern
@@ -2177,7 +2179,7 @@ Recht: `objects.write` · Lua: `SaveObject(data, source?)`
 Antwort: `created, object {…}`
 
 ```lua
-local res = exports.sams_tablet:Call('object_save', { faction = 'LSFD', name = 'Ron-Tankstelle Davis', kind = 'Tankstelle', risk = 2 })
+local res = exports.document_tablet:Call('object_save', { faction = 'LSFD', name = 'Ron-Tankstelle Davis', kind = 'Tankstelle', risk = 2 })
 ```
 
 ### Meldungen, Aushänge, Nachrichten
@@ -2200,7 +2202,7 @@ Die Meldung landet in der Glocke, auf Wunsch der Mitglieder auch als Discord-Nac
 Antwort: `notified` (Anzahl)
 
 ```lua
-local res = exports.sams_tablet:Call('alert', { faction = 'LSPD', title = 'Banküberfall Fleeca', body = 'Stiller Alarm', on_duty = true })
+local res = exports.document_tablet:Call('alert', { faction = 'LSPD', title = 'Banküberfall Fleeca', body = 'Stiller Alarm', on_duty = true })
 ```
 
 #### `announcements` – Aushänge lesen
@@ -2217,7 +2219,7 @@ Nur Aushänge an alle. Was einer Abteilung oder ab einem Rang gilt, bleibt im Po
 Antwort: `announcements[] {id, title, content, important, require_ack, author, created_at}`
 
 ```lua
-local res = exports.sams_tablet:Call('announcements', { faction = 'LSPD' })
+local res = exports.document_tablet:Call('announcements', { faction = 'LSPD' })
 ```
 
 #### `announcement_create` – Aushang veröffentlichen
@@ -2239,7 +2241,7 @@ Recht: `board.write` · Lua: `CreateAnnouncement(data, source?)`
 Antwort: `id, notified`
 
 ```lua
-local res = exports.sams_tablet:Call('announcement_create', { faction = 'LSPD', title = 'Neue Funkkanäle', content = 'Ab heute gilt Kanal 3.', require_ack = true })
+local res = exports.document_tablet:Call('announcement_create', { faction = 'LSPD', title = 'Neue Funkkanäle', content = 'Ab heute gilt Kanal 3.', require_ack = true })
 ```
 
 #### `message_send` – Interne Nachricht senden
@@ -2257,7 +2259,7 @@ Recht: `board.write` · Lua: `SendMessage(data, source?)`
 Antwort: `thread_id, recipients`
 
 ```lua
-local res = exports.sams_tablet:Call('message_send', { as = 'm.muster', to = { '204', '118' }, subject = 'Besprechung', body = 'Heute 20 Uhr im Briefingraum.' })
+local res = exports.document_tablet:Call('message_send', { as = 'm.muster', to = { '204', '118' }, subject = 'Besprechung', body = 'Heute 20 Uhr im Briefingraum.' })
 ```
 
 ### Fälschungen und Systemeinbruch
@@ -2456,7 +2458,7 @@ Antwort: `number` bzw. `entry_id`
 
 `citizen_id` und `person` fehlen bei Rettungsdienst und Kanzleien.
 
-Ereignisse entstehen bei jeder Änderung, egal ob im Browser, im Spiel oder über die Schnittstelle. Ab `record.created` braucht ein Schlüssel zusätzlich das Leserecht des Bereichs, z. B. `flights.read` für `flight.*`. `sams_tablet` bekommt alle.
+Ereignisse entstehen bei jeder Änderung, egal ob im Browser, im Spiel oder über die Schnittstelle. Ab `record.created` braucht ein Schlüssel zusätzlich das Leserecht des Bereichs, z. B. `flights.read` für `flight.*`. `document_tablet` bekommt alle.
 
 ```lua
 -- Tower-Anzeige: läuft auch, wenn jemand den Flug im Browser anmeldet
@@ -2508,7 +2510,7 @@ $ok = hash_equals('sha256=' . hash_hmac('sha256', $_SERVER['HTTP_X_SAMS_TIMESTAM
 - Jedem Skript nur die Rechte und Fraktionen geben, die es braucht.
 - Den Schlüssel bei Verdacht sofort unter *Schnittstellen* neu erzeugen oder sperren.
 - Wolfpack Documents speichert nur einen Hash des Schlüssels. Ein verlorener Schlüssel lässt sich nicht wieder anzeigen, sondern nur neu erzeugen.
-- Die älteren Aktionen von `api.php` (Tablet, Drucker, Rechnungen …) gehören zu `sams_tablet` und brauchen den Schlüssel des Spielservers. Eigene Skripte nutzen stattdessen die Aufrufe dieser Seite.
+- Die älteren Aktionen von `api.php` (Tablet, Drucker, Rechnungen …) gehören zu `document_tablet` und brauchen den Schlüssel des Spielservers. Eigene Skripte nutzen stattdessen die Aufrufe dieser Seite.
 
 ---
 
@@ -2529,7 +2531,7 @@ Material, Arbeitszeit, Handarbeit, Abklingzeit und Alarm-Risiko der Stufe wendet
 ```lua
 -- server.lua im Crime-Skript, nachdem dein Skript Ort, Material und Minispiel geprüft hat
 local function druckeAusweis(src, qualitaet)
-    local res = exports.sams_tablet:CreateForgery(src, {
+    local res = exports.document_tablet:CreateForgery(src, {
         type    = 'dienstausweis',
         faction = 'lspd',                     -- nötig, wenn mehrere Behörden diese Dokumentart führen
         quality = qualitaet,                  -- 0–100, z. B. aus deinem Minispiel
@@ -2562,8 +2564,8 @@ Mit `source = nil` entsteht nur das Dokument. Das Item (`sams_document` mit `res
 Der Spieler füllt das Dokument selbst aus und druckt. Das Blatt landet danach im Inventar. Die Sitzung gilt 20 Minuten.
 
 ```lua
-exports.sams_tablet:OpenForgery(source, { level = 'extreme', quality = 82, original = true })
-exports.sams_tablet:OpenForgery(source, { types = { 'attest', 'schreiben' }, quality = 60 })
+exports.document_tablet:OpenForgery(source, { level = 'extreme', quality = 82, original = true })
+exports.document_tablet:OpenForgery(source, { types = { 'attest', 'schreiben' }, quality = 60 })
 ```
 
 ### Weg C: Werkbank
@@ -2571,9 +2573,9 @@ exports.sams_tablet:OpenForgery(source, { types = { 'attest', 'schreiben' }, qua
 Wie Weg B, aber der Spieler stellt das Blatt mit `bench = true` selbst an der Werkbank her. Handgriffe, Feinheit und Mindestqualität kommen aus der Stufe, die Qualität ergibt sich aus der Arbeit und der Erfahrung der Figur (`quality` zählt nicht). Die nötigen Originale prüft das Websystem immer. Nach dem Ausfüllen hat der Spieler 45 Minuten.
 
 ```lua
-exports.sams_tablet:OpenForgery(source, { type = 'gov_ausweis', bench = true })
+exports.document_tablet:OpenForgery(source, { type = 'gov_ausweis', bench = true })
 
-local r = exports.sams_tablet:GetForgerySkill(source)   -- r.skill.rank 0–5, .name, .points, .next, .made, .good, .failed, .best
+local r = exports.document_tablet:GetForgerySkill(source)   -- r.skill.rank 0–5, .name, .points, .next, .made, .good, .failed, .best
 if r.ok and r.skill.rank < 3 then print('noch kein Könner') end
 ```
 
@@ -2583,7 +2585,7 @@ if r.ok and r.skill.rank < 3 then print('noch kein Könner') end
 AddEventHandler('sams:forgeryCreated', function(source, info) end)          -- info.type, .title, .level, .quality, .number, …
 AddEventHandler('sams:forgeryFailed', function(source, why) end)            -- 'failed' (unbrauchbar) oder 'cancelled' (aufgegeben)
 AddEventHandler('sams:forgeryAlert', function(source, coords, street) end)  -- Alarm-Risiko einer Werkstatt oder ForgeryAlert
-exports.sams_tablet:ForgeryAlert(source, 'Grove Street')                    -- Hinweis an alle Polizeibehörden auslösen
+exports.document_tablet:ForgeryAlert(source, 'Grove Street')                    -- Hinweis an alle Polizeibehörden auslösen
 ```
 
 Von außen (HTTP) laufen dieselben Aufrufe `forgery_*` mit einem Schlüssel, der die Rechte `forgeries.read` und `forgeries.write` hat. Diese Rechte nur dem Crime-Skript geben: Ein Behörden-Bot ohne `forgeries.read` erfährt nichts von Fälschungen.
@@ -2592,15 +2594,15 @@ Von außen (HTTP) laufen dieselben Aufrufe `forgery_*` mit einem Schlüssel, der
 
 ## 7. Pug Development und andere Medic-Skripte
 
-Beides ist optional, ab Werk ausgeschaltet und wird unter *Einstellungen → Spielserver* eingeschaltet. Fehlt eine Resource, passiert nichts. Details stehen in `fivem/sams_tablet/README.md`.
+Beides ist optional, ab Werk ausgeschaltet und wird unter *Einstellungen → Spielserver* eingeschaltet. Fehlt eine Resource, passiert nichts. Details stehen in `fivem/document_tablet/README.md`.
 
 Medic-Skripte melden über diese Exports (Server, aus einem Thread; `medic` und `patient` sind Spieler-IDs, der Medic muss am Tablet angemeldet sein):
 
 ```lua
-exports.sams_tablet:MedicDeath(patient, true)                    -- bewusstlos; false = wiederbelebt; optional medic als dritter Wert
-exports.sams_tablet:MedicTreatment(medic, patient, { title = 'Schussverletzung versorgt', content = 'Druckverband, Schmerzmittel' })
-exports.sams_tablet:MedicMedication(medic, patient, 'morphine')  -- bucht Bestand und BtM-Buch über den Item-Namen
-exports.sams_tablet:MedicVitals(medic, patient, { heart_rate = 92, systolic = 120, diastolic = 80, spo2 = 97, blood_sugar = 100 })
+exports.document_tablet:MedicDeath(patient, true)                    -- bewusstlos; false = wiederbelebt; optional medic als dritter Wert
+exports.document_tablet:MedicTreatment(medic, patient, { title = 'Schussverletzung versorgt', content = 'Druckverband, Schmerzmittel' })
+exports.document_tablet:MedicMedication(medic, patient, 'morphine')  -- bucht Bestand und BtM-Buch über den Item-Namen
+exports.document_tablet:MedicVitals(medic, patient, { heart_rate = 92, systolic = 120, diastolic = 80, spo2 = 97, blood_sugar = 100 })
 ```
 
 ---
@@ -2623,7 +2625,7 @@ Diese Regeln aus dem Websystem gelten auch hier:
 Der Spieler überwindet am simulierten Terminal (Kommandozeile und eigene Skripte) die vier Sicherheitsstufen und hat danach selbst Zugriff. Auch ohne Fehler ist die Rückverfolgung je nach Schwierigkeit nach 20 (`extreme`), 25 (`veryhard`) oder 33 Minuten (`hard`) am Ziel; Fehler und auffällige Befehle verkürzen das.
 
 ```lua
-exports.sams_tablet:OpenHack(source, { faction = 'lspd', level = 'extreme', street = 'Grove Street' })
+exports.document_tablet:OpenHack(source, { faction = 'lspd', level = 'extreme', street = 'Grove Street' })
 ```
 
 | Feld | Bedeutung |
@@ -2641,7 +2643,7 @@ Entfernt sich der Spieler mehr als 4 Meter oder wird er bewusstlos, reißt die V
 Für Skripte mit eigenem Minispiel. Den Erfolg immer auf dem Server prüfen, nie einem Wert vom Client glauben.
 
 ```lua
-local res = exports.sams_tablet:InjectDocument(source, {
+local res = exports.document_tablet:InjectDocument(source, {
     type    = 'schreiben',
     faction = 'lspd',
     person  = { first_name = 'Vito', last_name = 'Moretti', dob = '1985-02-03', citizen_id = 'ABC123' },
@@ -2651,9 +2653,9 @@ local res = exports.sams_tablet:InjectDocument(source, {
 })
 print(res.ok and (res.number .. ' / ' .. res.verify_code) or res.error)
 
-local e = exports.sams_tablet:InjectRecordEntry(source, { faction = 'lspd', person = { citizen_id = 'ABC123' }, title = 'Alibi bestätigt', content = '…' })
-exports.sams_tablet:DeleteRecordEntry(source, e.entry_id)
-exports.sams_tablet:DeleteDocument(source, { number = res.number })
+local e = exports.document_tablet:InjectRecordEntry(source, { faction = 'lspd', person = { citizen_id = 'ABC123' }, title = 'Alibi bestätigt', content = '…' })
+exports.document_tablet:DeleteRecordEntry(source, e.entry_id)
+exports.document_tablet:DeleteDocument(source, { number = res.number })
 ```
 
 - `person` findet eine Akte über `citizen_id`, sonst über Name und Geburtsdatum. Fehlt sie, entsteht eine neue Akte. `person = { record_id = … }` geht auch.
@@ -2667,7 +2669,7 @@ exports.sams_tablet:DeleteDocument(source, { number = res.number })
 ```lua
 AddEventHandler('sams:hackAlert', function(source, coords, street, level) end)  -- 1 = Angriff bemerkt, 2 = Anschluss ermittelt
 AddEventHandler('sams:hackDone', function(source, info) end)                    -- info.status: done, traced, aborted, expired; dazu documents, entries, deleted
-exports.sams_tablet:HackAlert(source, 'Grove Street')                           -- Einsatz selbst auslösen
+exports.document_tablet:HackAlert(source, 'Grove Street')                           -- Einsatz selbst auslösen
 ```
 
 Von außen (HTTP) laufen dieselben Aufrufe `hack_*` mit den Rechten `hacks.read` und `hacks.write`. **Diese Rechte nur dem Crime-Skript geben.** Wer den Schlüssel hat, kann echte Dokumente anlegen und löschen.

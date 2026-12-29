@@ -1,6 +1,6 @@
 -- Kleine FiveM-Nachbildung: prüft server/medic.lua, server/pug.lua, server/hack.lua und die Exports in server/forgery.lua ohne Spielserver.
 -- Aufruf aus dem Projektordner: lua5.4 tests/lua/bridges.lua
-local D = 'fivem/sams_tablet/server/'
+local D = 'fivem/document_tablet/server/'
 local vmt = {}; vmt.__index = vmt
 vmt.__sub = function(a,b) return vector3(a.x-b.x,a.y-b.y,a.z-b.z) end
 vmt.__len = function(a) return math.sqrt(a.x^2+a.y^2+a.z^2) end
@@ -38,6 +38,12 @@ sess = { [1] = { token = 'm', user = { faction_kind = 'medical', faction_id = 1 
 function SamsSession(s) return sess[s] end
 function SamsNearestMedic() return sess[1] end
 function SamsPlayerData(s) return players[s] and { citizen_id = 'char1:' .. s, first_name = players[s], last_name = 'Test', dob = '01/02/1990', sex = 'm' } end
+me = 'document_tablet'; meta = { document_tablet = 'document_tablet', sams_tablet = 'document_tablet' }
+function GetCurrentResourceName() return me end
+function GetResourceMetadata(r) return meta[r] end
+function IsDuplicityVersion() return true end
+stopped = {}; AddEventHandler('onServerResourceStop', function(r) stopped[#stopped+1] = r end)
+dofile('fivem/document_tablet/shared/names.lua')
 dutySet = {}
 function SamsSetDuty(s, on) dutySet[#dutySet+1] = { s, on }; return { ok = true } end
 local n, bad = 0, 0
@@ -161,4 +167,12 @@ r = my.RegisterVehicle({ plate = 'A' }, 3); ok(r.echo.call == 'vehicle_save' and
 r = my.FileFlight({ registration = 'N-1' }); ok(r.echo.call == 'flight_plan', 'FileFlight')
 ok(my.Call and my.AddRecordEntry and my.GetUser(1).faction_kind == 'medical', 'bisherige Exports bleiben')
 SamsCall = realCall
+-- Umbenennung: alter Name sams_tablet bedient dieselben Exports
+local function viaOld(n) local f; TriggerEvent('__cfx_export_sams_tablet_' .. n, function(fn) f = fn end); return f end
+for n, f in pairs(my) do if viaOld(n) ~= f then ok(false, 'Export ' .. n .. ' fehlt unter dem alten Namen') end end
+ok(viaOld('ClockIn') == my.ClockIn and viaOld('OpenForgery') == my.OpenForgery and viaOld('OpenHack') and viaOld('MedicTreatment'), 'exports.sams_tablet läuft weiter')
+ok(#stopped == 1 and stopped[1] == 'sams_tablet', 'gemerkte alte Exports werden beim Start verworfen')
+res.sams_tablet = 'started'; ok(viaOld('ClockIn') ~= nil, 'provide: der alte Name zeigt auf diese Resource')
+meta.sams_tablet = 'sams_tablet'; ok(viaOld('ClockIn') == nil, 'läuft die alte Resource noch, antwortet nur sie')
+res.sams_tablet = nil; meta.sams_tablet = 'document_tablet'
 _G.print(('Lua: %d Prüfungen, %d Fehler'):format(n, bad)); os.exit(bad == 0 and 0 or 1)

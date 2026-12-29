@@ -4,7 +4,7 @@ defined('SAMS_ROOT') || exit;
 
 /**
  * Leitstelle (optional): Einsätze und FMS-Status aus einer Leitstellen-Software, z. B. tetrascript (tetra-core).
- * Die Brücke in sams_tablet (server/tetra.lua) liefert die Daten über api.php; ohne Leitstelle bleibt alles leer.
+ * Die Brücke in document_tablet (server/tetra.lua) liefert die Daten über api.php; ohne Leitstelle bleibt alles leer.
  * Aus einem Einsatz entsteht per Knopf ein vorbelegter Einsatzbericht bzw. ein Einsatzprotokoll.
  */
 

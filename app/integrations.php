@@ -8,8 +8,8 @@ defined('SAMS_ROOT') || exit;
  * Zwei Wege mit denselben Aufrufen (integration_call):
  *  - Von außen: public/integration.php mit einem Integrationsschlüssel (Administration → Schnittstellen). Jeder Schlüssel hat
  *    Rechte (Scopes) und optional eine Liste von Fraktionen. Ereignisse per Abfrage (events) oder Webhook (signiert).
- *  - Im Spiel: api.php?action=ext mit dem Schlüssel des Spielservers; sams_tablet stellt das als Lua-Exports bereit
- *    (exports.sams_tablet:Call(…), AddRecordEntry(…), …) und gibt Ereignisse als Server-Events weiter (sams:event).
+ *  - Im Spiel: api.php?action=ext mit dem Schlüssel des Spielservers; document_tablet stellt das als Lua-Exports bereit
+ *    (exports.document_tablet:Call(…), AddRecordEntry(…), …) und gibt Ereignisse als Server-Events weiter (sams:event).
  *
  * Alle Aufrufe mit Rechten, Parametern und Beispielen beschreibt dock_calls.php; die Bereiche liegen in dock_*.php.
  *

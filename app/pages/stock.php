@@ -20,7 +20,7 @@ if (is_post()) {
     csrf_check();
     $action = post('action');
     if ($action === 'default_items') {
-        // Item-Namen aus fivem/sams_tablet/install/ox_inventory_items.lua (Abschnitt C) beim Grundbestand eintragen – nur wo noch keins steht
+        // Item-Namen aus fivem/document_tablet/install/ox_inventory_items.lua (Abschnitt C) beim Grundbestand eintragen – nur wo noch keins steht
         require_perm('stock.manage');
         $n = 0;
         foreach (STOCK_DEFAULT_ITEMS as $name => $item) {

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <title>DocumentTablet</title>
+  <circle cx="60" cy="60" r="58" fill="#0b4f9c"/>
+  <rect x="24" y="33" width="72" height="54" rx="7" fill="#fff"/>
+  <circle cx="90" cy="60" r="2.4" fill="#0b4f9c"/>
+  <path d="M41 40h23l9 9v31H41z" fill="#dbe8f7" stroke="#0b4f9c" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M64 40v9h9" fill="none" stroke="#0b4f9c" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M47 57h20M47 64h20M47 71h12" stroke="#0b4f9c" stroke-width="2.8" stroke-linecap="round"/>
+</svg>

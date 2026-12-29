@@ -206,7 +206,7 @@ const DOCK_CALLS = [
     'hack_delete' => ['area' => 'crime', 'title' => 'Dokument oder Eintrag löschen', 'params' => ['number' => 'Dokumentnummer …', 'verify_code' => '… oder Prüfcode', 'entry_id' => '… oder Akteneintrag', 'traces' => 'Spuren', 'license' => 'Lizenz des Spielers', 'player' => 'Name des Spielers'], 'returns' => '`number` bzw. `entry_id`'],
 ];
 
-/** Lua-Kurzformen: exports.sams_tablet:<Name>(data, source?). Dieselbe Liste steht in fivem/sams_tablet/server/integrations.lua (Test vergleicht). */
+/** Lua-Kurzformen: exports.document_tablet:<Name>(data, source?). Dieselbe Liste steht in fivem/document_tablet/server/integrations.lua (Test vergleicht). */
 const DOCK_EXPORTS = [
     'ClockIn' => 'clock_in', 'ClockOut' => 'clock_out', 'GetDutyTimes' => 'duty_times', 'AddDutyTime' => 'duty_add',
     'GetOrganisation' => 'organisation', 'GetStaff' => 'users', 'GetAccount' => 'user', 'CreateUser' => 'user_create', 'UpdateUser' => 'user_update', 'SetRank' => 'user_rank', 'LockUser' => 'user_lock', 'UnlockUser' => 'user_unlock', 'AddPersonnelEntry' => 'personnel_add',

@@ -446,7 +446,7 @@ function dock_params(array $spec): array
 /** Beispiel als Lua-Aufruf. */
 function dock_lua(string $action, array $example): string
 {
-    return "exports.sams_tablet:Call('$action'" . ($example ? ', ' . dock_lua_value($example) : '') . ')';
+    return "exports.document_tablet:Call('$action'" . ($example ? ', ' . dock_lua_value($example) : '') . ')';
 }
 
 function dock_lua_value(mixed $v): string

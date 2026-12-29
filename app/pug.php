@@ -3,7 +3,7 @@ declare(strict_types=1);
 defined('SAMS_ROOT') || exit;
 
 /**
- * Pug Development (pug-mdt, pug-prison, pug-doj, pug-ambulancejob) – optional, Vorgabe aus, Brücke in sams_tablet/server/pug.lua.
+ * Pug Development (pug-mdt, pug-prison, pug-doj, pug-ambulancejob) – optional, Vorgabe aus, Brücke in document_tablet/server/pug.lua.
  * Genutzt werden nur die Schnittstellen aus der öffentlichen Doku (Police Job → Exports & Integrations):
  * - Server-Ereignisse Pug:Prison:Server:Jailed/Released/Escaped → Haftbuch, Akte und (bei Ausbruch) Fahndung
  * - pug-mdt AddDispatchCall (Fälscher-Alarm), GetUnitStatus (Dienst), IsOnProbation/GetLicensePoints; pug-doj HasActiveWarrant; pug-prison IsInJail

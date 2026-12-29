@@ -34,11 +34,11 @@ if (is_post()) {
         }
         update('game_servers', (int) $srv['id'], ($base['name'] !== '' ? $base : []) + ['config' => json_encode($cfg, JSON_UNESCAPED_UNICODE), 'active' => $active, 'updated_at' => now()]);
         audit('server.update', 'game_server', (int) $srv['id'], $base['name'] ?: $srv['name']);
-        flash('success', 'Gespeichert. Der Server übernimmt Änderungen innerhalb weniger Minuten (Befehle nach restart sams_tablet).');
+        flash('success', 'Gespeichert. Der Server übernimmt Änderungen innerhalb weniger Minuten (Befehle nach restart document_tablet).');
     } elseif ($action === 'new_key' && $srv) {
         update('game_servers', (int) $srv['id'], ['api_key' => game_server_new_key(), 'updated_at' => now()]);
         audit('server.key', 'game_server', (int) $srv['id'], $srv['name'] . ': neuer API-Schlüssel');
-        flash('success', 'Neuer Schlüssel erzeugt. Der alte gilt ab sofort nicht mehr – server.cfg von „' . $srv['name'] . '“ anpassen und sams_tablet neu starten.');
+        flash('success', 'Neuer Schlüssel erzeugt. Der alte gilt ab sofort nicht mehr – server.cfg von „' . $srv['name'] . '“ anpassen und document_tablet neu starten.');
     } elseif ($action === 'delete' && $srv && (int) $srv['id'] !== game_server_default_id()) {
         if ((int) scalar('SELECT COUNT(*) FROM printers WHERE server_id = ?', [$srv['id']])) {
             flash('error', 'Dem Server sind noch Drucker zugeordnet. Bitte erst umstellen oder deaktivieren.');
@@ -109,7 +109,7 @@ ob_start(); ?>
     <div class="field w-sixth"><label>Kürzel</label><input name="short" maxlength="16" placeholder="LC"></div>
     <div class="field w-third"><label>Notiz</label><input name="notes" maxlength="190"></div>
     <div class="form-actions"><button class="btn primary">Anlegen und Schlüssel erzeugen</button></div>
-    <p class="hint w-full">Danach auf dem neuen FiveM-Server die Resource <code>sams_tablet</code> installieren, beide Zeilen in die <code>server.cfg</code> eintragen und unter <a href="<?= e(url('printers')) ?>">Drucker</a> die Drucker diesem Staat zuordnen.</p>
+    <p class="hint w-full">Danach auf dem neuen FiveM-Server die Resource <code>document_tablet</code> installieren, beide Zeilen in die <code>server.cfg</code> eintragen und unter <a href="<?= e(url('printers')) ?>">Drucker</a> die Drucker diesem Staat zuordnen.</p>
 </form>
 <?php
 $content = ob_get_clean();

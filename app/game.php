@@ -39,7 +39,7 @@ function game_global(): array
             'info' => game_setting('ingame_pug_info', '1'), 'duty' => game_setting('ingame_pug_duty', '0'),
         ]),
         'medic' => game_setting('ingame_medic', '0') === '1',
-        // Leitstelle tetrascript (tetra-core): FMS-Status und Einsätze über die Brücke in sams_tablet
+        // Leitstelle tetrascript (tetra-core): FMS-Status und Einsätze über die Brücke in document_tablet
         'tetra' => game_setting('ingame_tetra', '0') === '1',
         'tetra_poll' => max(10, min(300, (int) game_setting('ingame_tetra_poll', '20'))),
         // mit tetra-core ab Schnittstelle 2: FMS-Status bei Dienstbeginn/-ende setzen (leer = nicht), Objektpläne als POI

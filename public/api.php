@@ -1,6 +1,6 @@
 <?php
 /**
- * JSON-API für die FiveM-Resource (sams_tablet) und andere Server-Skripte.
+ * JSON-API für die FiveM-Resource (document_tablet) und andere Server-Skripte.
  * Authentifizierung: Header "X-API-Key" (Wert API_KEY aus der .env).
  * Der Schlüssel gehört ausschließlich auf den Spielserver, nie in den Client.
  *
@@ -454,7 +454,7 @@ switch ($action) {
 
     // ---------------------------------------------- Leitstelle (tetrascript)
     case 'tetra_status':
-        // FMS-Status eines angemeldeten Spielers (Brücke in sams_tablet, Hook statusChanged von tetra-core)
+        // FMS-Status eines angemeldeten Spielers (Brücke in document_tablet, Hook statusChanged von tetra-core)
         if (!game_global()['tetra']) {
             respond(['ok' => false, 'error' => 'Leitstellen-Anbindung ist ausgeschaltet.']);
         }

@@ -7,7 +7,7 @@ defined('SAMS_ROOT') || exit;
  * - Vitalwerte: Client-Export GetLocalInjuryProfile() (vitalSchemaVersion 2) des Patienten → Vitalverlauf der Akte,
  *   Vorbelegung von Einsatzprotokoll & Co. (RR, HF, SpO2, BZ)
  * - Tod/Wiederbelebung: Client-Ereignis sky_ambulancejob:deathStateChanged (state.dead), serverseitig geprüft mit isDead()
- * - Medikamentengabe: Config.CustomMedications → onFinishServer ruft exports.sams_tablet:SkyMedication(...)
+ * - Medikamentengabe: Config.CustomMedications → onFinishServer ruft exports.document_tablet:SkyMedication(...)
  * - Rechnungen: Sky Billing (sky_jobs_base CreateInvoice/GetInvoice/CancelInvoice) – in der Resource
  * Die Werte stammen aus dem Spiel des Patienten; sie dienen der Dokumentation, nicht dem Spielablauf.
  */

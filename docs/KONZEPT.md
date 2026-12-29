@@ -122,7 +122,7 @@ Ziel: Der Admin kann sofort Chiefs anlegen, Chiefs legen ihre Leute an, jeder me
 - ✅ Logo, Farben und Briefkopf im Admin-Panel
 
 ### Etappe 4 – Tablet und FiveM-Resource ✅ *Tablet, Drucker und Dokument-Items v1.4.0, Dienstzeit v1.11.0*
-- Eigene Resource `sams_tablet`: Tablet-Item und Befehl, eigene NUI-Oberfläche mit Tablet-Rahmen und Animation
+- Eigene Resource `document_tablet`: Tablet-Item und Befehl, eigene NUI-Oberfläche mit Tablet-Rahmen und Animation
 - Anmeldung im Tablet mit denselben Zugangsdaten, die Sitzung bleibt pro Spieler gemerkt
 - Dokumente werden als **ox_inventory-Item mit Metadaten** an den Patienten übergeben
 - Dokument zeigen: Papier-Prop, Animation, Original-Ansicht beim Gegenüber

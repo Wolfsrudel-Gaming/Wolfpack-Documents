@@ -106,7 +106,7 @@ if ($view === 'calls') {
     $md = fn(string $s) => preg_replace(['/`([^`]+)`/', '/\*\*([^*]+)\*\*/'], ['<code>$1</code>', '<strong>$1</strong>'], e($s));
     $shorts = array_flip(DOCK_EXPORTS);
     ob_start(); ?>
-<div class="page-head"><div><h1>Alle Aufrufe</h1><p class="muted">Jeder Aufruf geht im Spiel über <code>exports.sams_tablet:Call('name', { … }, source?)</code> und von außen über <code><?= e(base_url()) ?>/integration.php?action=name</code>, mit denselben Angaben. Ausführlich mit Regeln und Ereignissen: <code>docs/API.md</code>.</p></div><?= $tabs ?></div>
+<div class="page-head"><div><h1>Alle Aufrufe</h1><p class="muted">Jeder Aufruf geht im Spiel über <code>exports.document_tablet:Call('name', { … }, source?)</code> und von außen über <code><?= e(base_url()) ?>/integration.php?action=name</code>, mit denselben Angaben. Bis Version 1.17 heißt die Resource <code>sams_tablet</code>, der alte Name gilt weiter. Ausführlich mit Regeln und Ereignissen: <code>docs/API.md</code>.</p></div><?= $tabs ?></div>
 <div class="card filter"><input type="search" id="callfilter" placeholder="Suchen, z. B. Flug, Fahrzeug, einstempeln …" autofocus></div>
 <?php foreach (DOCK_AREAS as $area => [$label, $text]): $calls = array_filter(DOCK_CALLS, fn($c) => $c['area'] === $area); ?>
 <section class="card call-area"><h2><?= e($label) ?></h2>
@@ -117,7 +117,7 @@ if ($view === 'calls') {
         <?php if ($params = dock_params($c)): ?><table class="list compact"><tbody><?php foreach ($params as $k => [$desc, $req]): ?><tr><td><code><?= e($k) ?></code><?= $req ? ' <span class="badge orange">Pflicht</span>' : '' ?></td><td class="small"><?= $md($desc) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
         <p class="small"><strong>Antwort:</strong> <?= $md($c['returns']) ?></p>
         <?php if (isset($c['example'])): $lua = 'local res = ' . dock_lua($name, $c['example']); ?><pre class="code-block mono"><?= e($lua) ?></pre><button type="button" class="btn small" data-copy="<?= e($lua) ?>"><?= icon('copy') ?> Kopieren</button><?php endif; ?>
-        <?php if (isset($shorts[$name])): ?><span class="muted small">Kurzform: <code>exports.sams_tablet:<?= e($shorts[$name]) ?>({ … }, source?)</code></span><?php endif; ?>
+        <?php if (isset($shorts[$name])): ?><span class="muted small">Kurzform: <code>exports.document_tablet:<?= e($shorts[$name]) ?>({ … }, source?)</code></span><?php endif; ?>
     </details>
     <?php endforeach; ?>
 </section>
@@ -143,7 +143,7 @@ document.getElementById('callfilter').addEventListener('input', function () {
 }
 
 ob_start(); ?>
-<div class="page-head"><div><h1>Schnittstellen</h1><p class="muted">Schlüssel für eigene Skripte und Tools (Discord-Bots, Webseiten, weitere FiveM-Resourcen), die an Wolfpack Documents andocken. Jeder Schlüssel hat eigene Rechte und Fraktionen und lässt sich jederzeit sperren. FiveM-Resourcen auf einem verbundenen Spielserver brauchen keinen eigenen Schlüssel – sie nutzen die Exports von <code>sams_tablet</code>.</p></div><?= $tabs ?></div>
+<div class="page-head"><div><h1>Schnittstellen</h1><p class="muted">Schlüssel für eigene Skripte und Tools (Discord-Bots, Webseiten, weitere FiveM-Resourcen), die an Wolfpack Documents andocken. Jeder Schlüssel hat eigene Rechte und Fraktionen und lässt sich jederzeit sperren. FiveM-Resourcen auf einem verbundenen Spielserver brauchen keinen eigenen Schlüssel – sie nutzen die Exports von <code>document_tablet</code>.</p></div><?= $tabs ?></div>
 
 <?php if ($shown): ?>
 <div class="card"><h2>Neuer Schlüssel</h2>
@@ -156,7 +156,7 @@ ob_start(); ?>
 <div class="card"><h2>So docken Skripte an</h2>
     <dl class="kv">
         <dt>Adresse</dt><dd><code><?= e(base_url()) ?>/integration.php?action=ping</code> <button type="button" class="btn small" data-copy="<?= e(base_url()) ?>/integration.php">Kopieren</button></dd>
-        <dt>Im Spiel (Lua)</dt><dd><code>exports.sams_tablet:Call('person', { citizen_id = 'ABC123' })</code>, Ereignisse mit <code>AddEventHandler('sams:event', function(name, data) … end)</code></dd>
+        <dt>Im Spiel (Lua)</dt><dd><code>exports.document_tablet:Call('person', { citizen_id = 'ABC123' })</code>, Ereignisse mit <code>AddEventHandler('sams:event', function(name, data) … end)</code></dd>
         <dt>Ereignisse heute</dt><dd><?= $eventsToday ?></dd>
     </dl>
     <p class="hint"><a href="<?= e(url('integrations', ['view' => 'calls'])) ?>">Alle <?= count(DOCK_CALLS) ?> Aufrufe mit Angaben und Beispielen</a>: Dienst, Personal, Akten, Dokumente, Fahrzeuge, Flüge und mehr. Dieselbe Liste mit Regeln und Ereignissen steht in <code>docs/API.md</code>.</p>

@@ -40,7 +40,7 @@ $unknown = array_filter(tapp('$p = []; foreach (DOCK_CALLS as $c) $p = array_mer
 check($unknown === [], 'Alle Rang-Rechte gibt es' . ($unknown ? ': ' . implode(', ', $unknown) : ''));
 $doc = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/API.md');
 check(tapp('return dock_docs_update($x[0]) === $x[0];', [$doc]) === true && str_contains($doc, '#### `flight_plan`'), 'docs/API.md ist aktuell (sonst: php bin/sams api-docs)');
-$lua = (string) file_get_contents(dirname(__DIR__, 2) . '/fivem/sams_tablet/server/integrations.lua');
+$lua = (string) file_get_contents(dirname(__DIR__, 2) . '/fivem/document_tablet/server/integrations.lua');
 preg_match('/local SHORT = \{(.*?)\n\}/s', $lua, $m);
 preg_match_all("/(\w+) = '(\w+)'/", $m[1] ?? '', $mm);
 $exports = tapp('return DOCK_EXPORTS;');
