@@ -6,8 +6,8 @@ defined('SAMS_ROOT') || exit;
  * Systemeinbruch im Spiel. An einem geheimen Hacking-PC überwindet ein Spieler die Sicherheitsstufen des Behördennetzes
  * (public/hack.php) und kann sich danach kurz umsehen, Dokumente und Akteneinträge anlegen oder löschen.
  *
- * Es ist ein Spiel im Spiel: Kein echter Zugang, kein Konto, keine Rechte. Alles läuft über diese Datei und nur mit
- * einem einmaligen Sitzungsschlüssel aus der Resource.
+ * Es ist ein Spiel im Spiel: Kein echter Zugang, kein Konto, keine Rechte. Die Kommandozeile mit den vier Stufen ist erfunden
+ * (app/hackshell.php, Skriptsprache in app/hackgx.php). Alles läuft nur mit einem einmaligen Sitzungsschlüssel aus der Resource.
  *
  * - Was eingeschleust wird, ist ECHT: Zeile in documents mit fortlaufender Nummer und Prüfcode, Echtheitsprüfung gültig.
  *   Aussteller ist ein echtes Mitglied der Behörde, das davon nichts weiß.
@@ -18,19 +18,23 @@ defined('SAMS_ROOT') || exit;
  */
 
 /**
- * Schwierigkeit: rate = Rückverfolgung in % je Minute, miss = % je Fehler, rounds/rules/packets = Firewall, code/symbols/tries =
- * Zugangscode, size/buffer = Speicherabbild (buffer = Puffer über der kürzesten Lösung), nodes/states/spare = Zertifikatskette.
+ * Schwierigkeit: rate = Rückverfolgung in % je Minute, miss = % je Fehler. Stufe 1: rules/relays/services/cidr, drafts = falsche Fassungen;
+ * Stufe 2: people, leet/special/digits = Kennwortregel, crack = größter Suchraum; Stufe 3: chain/orphans = Einträge in und neben der Kette,
+ * xor/base = verschlüsselte Token und verschobene Adressen; Stufe 4: ops = Rechenschritte, feedback = Rückkopplung, key = Länge des Schlüssels.
  */
 const HACK_LEVELS = [
-    'hard' => ['name' => 'schwer', 'rate' => 5.0, 'miss' => 8, 'rounds' => 2, 'rules' => 6, 'packets' => 8, 'code' => 4, 'symbols' => 8, 'tries' => 8, 'size' => 5, 'spare_buffer' => 2, 'nodes' => 5, 'states' => 3, 'spare' => 3],
-    'veryhard' => ['name' => 'sehr schwer', 'rate' => 6.0, 'miss' => 10, 'rounds' => 3, 'rules' => 8, 'packets' => 10, 'code' => 5, 'symbols' => 10, 'tries' => 9, 'size' => 6, 'spare_buffer' => 1, 'nodes' => 6, 'states' => 4, 'spare' => 2],
-    'extreme' => ['name' => 'extrem', 'rate' => 7.0, 'miss' => 12, 'rounds' => 3, 'rules' => 10, 'packets' => 12, 'code' => 6, 'symbols' => 10, 'tries' => 10, 'size' => 7, 'spare_buffer' => 1, 'nodes' => 7, 'states' => 4, 'spare' => 1],
+    'hard' => ['name' => 'schwer', 'rate' => 3.0, 'miss' => 8, 'rules' => 8, 'relays' => 6, 'services' => 4, 'cidr' => [8, 16, 16, 24], 'drafts' => 0, 'people' => 4, 'leet' => 0, 'special' => 0, 'digits' => 3, 'crack' => 20000,
+        'chain' => 8, 'orphans' => 3, 'xor' => 0, 'base' => 0, 'ops' => 3, 'feedback' => 0, 'key' => 2],
+    'veryhard' => ['name' => 'sehr schwer', 'rate' => 4.0, 'miss' => 10, 'rules' => 12, 'relays' => 9, 'services' => 5, 'cidr' => [12, 16, 17, 18, 20, 22], 'drafts' => 1, 'people' => 6, 'leet' => 1, 'special' => 1, 'digits' => 3, 'crack' => 20000,
+        'chain' => 14, 'orphans' => 5, 'xor' => 1, 'base' => 1, 'ops' => 4, 'feedback' => 1, 'key' => 3],
+    'extreme' => ['name' => 'extrem', 'rate' => 5.0, 'miss' => 12, 'rules' => 16, 'relays' => 12, 'services' => 7, 'cidr' => [9, 13, 16, 17, 18, 19, 21, 22], 'drafts' => 2, 'people' => 8, 'leet' => 1, 'special' => 1, 'digits' => 4, 'crack' => 100000,
+        'chain' => 24, 'orphans' => 8, 'xor' => 1, 'base' => 1, 'ops' => 6, 'feedback' => 2, 'key' => 4],
 ];
 
-const HACK_STAGES = [1 => 'Firewall', 2 => 'Zugangscode', 3 => 'Speicherabbild', 4 => 'Zertifikatskette'];
+const HACK_STAGES = [1 => 'Firewall', 2 => 'Zugangscode', 3 => 'Speicherabbild', 4 => 'Hauptschlüssel'];
 
 const HACK_DEFAULTS = ['level' => 'extreme', 'items' => 'hack_usb:1, hack_decoder:1', 'badge' => 1, 'cooldown' => 24, 'global_cooldown' => 6, 'min_police' => 0, 'alarm_at' => 50,
-    'access_minutes' => 5, 'max_changes' => 2, 'read' => 1, 'create' => 1, 'delete' => 1, 'confidential' => 0, 'backdate' => 30, 'print' => 1, 'traces' => 1, 'wipe' => 1, 'trace_delay' => 30,
+    'access_minutes' => 8, 'max_changes' => 2, 'read' => 1, 'create' => 1, 'delete' => 1, 'confidential' => 0, 'backdate' => 30, 'print' => 1, 'traces' => 1, 'wipe' => 1, 'trace_delay' => 30,
     'blocked_types' => ['rechnung', 'todesbescheinigung'], 'blocked_factions' => []];
 
 /** Rückverfolgung je Schritt im System (%). Dasselbe noch einmal ansehen kostet nichts. */
@@ -40,7 +44,7 @@ const HACK_STATUS = ['session' => ['blue', 'läuft'], 'access' => ['red', 'im Sy
 
 const HACK_ACTIONS = ['start' => 'Verbindung aufgebaut', 'target' => 'Ziel gewählt', 'stage' => 'Stufe überwunden', 'miss' => 'Fehlversuch', 'alarm' => 'Alarm an die Polizei', 'access' => 'Im System', 'end' => 'Verbindung beendet',
     'search' => 'Gesucht', 'staff' => 'Personalliste gelesen', 'view_record' => 'Akte gelesen', 'view_document' => 'Dokument gelesen', 'create_record' => 'Akte angelegt', 'create_document' => 'Dokument eingeschleust',
-    'create_entry' => 'Akteneintrag eingeschleust', 'delete_document' => 'Dokument gelöscht', 'delete_entry' => 'Akteneintrag gelöscht', 'wipe' => 'Spur verwischt', 'mask' => 'Spur verschleiert', 'settings' => 'Einstellungen geändert'];
+    'create_entry' => 'Akteneintrag eingeschleust', 'delete_document' => 'Dokument gelöscht', 'delete_entry' => 'Akteneintrag gelöscht', 'wipe' => 'Spur verwischt', 'mask' => 'Spur verschleiert', 'cmd' => 'Befehl', 'settings' => 'Einstellungen geändert'];
 
 /** Schritte, die der Hauptadministrator rückgängig machen kann. */
 const HACK_UNDO = ['create_document', 'create_entry', 'create_record', 'delete_document', 'delete_entry'];
@@ -315,261 +319,6 @@ function hack_info(array $h): array
 {
     return ['id' => (int) $h['id'], 'status' => $h['status'], 'faction_id' => (int) $h['faction_id'], 'stage' => (int) $h['stage'], 'trace' => (int) round(hack_trace($h)), 'alarm' => (int) $h['alarm'],
         'changes' => (int) $h['changes'], 'site_id' => (int) $h['site_id'], 'license' => (string) $h['license'], 'player' => (string) $h['player'], 'source' => (string) $h['source'] !== '' ? 'script' : 'pc'];
-}
-
-// --------------------------------------------------------- Sicherheitsstufen
-//
-// Jede Aufgabe entsteht hier und wird hier geprüft; die Lösung verlässt den Server nie. Aufgaben 3 und 4 sind so gebaut, dass es immer
-// eine Lösung gibt.
-
-/** Ziel wählen: Ab hier läuft die Rückverfolgung. */
-function hack_target(array $h, int $factionId): array
-{
-    $targets = json_decode((string) $h['targets'], true) ?: [];
-    if ($h['status'] !== 'session' || (int) $h['stage'] !== 0 || !isset($targets[$factionId])) {
-        return $h;
-    }
-    $n = hack_save($h, ['faction_id' => $factionId, 'stage' => 1, 'round' => 1, 'trace' => 0, 'trace_at' => now(), 'state' => json_encode(hack_puzzle(1, HACK_LEVELS[$h['level']]))]);
-    if ($n) {
-        hack_log((int) $h['id'], 'target', ['faction_id' => $factionId, 'label' => faction_by_id($factionId)['name'] ?? '']);
-        hack_trace_connect($n, (int) $targets[$factionId]);
-    }
-    return $n ?? hack_by_id((int) $h['id']);
-}
-
-function hack_puzzle(int $stage, array $l): array
-{
-    return match ($stage) {
-        1 => hack_puzzle_firewall($l['rules'], $l['packets']),
-        2 => hack_puzzle_code($l['code'], $l['symbols']),
-        3 => hack_puzzle_matrix($l['size'], $l['spare_buffer']),
-        default => hack_puzzle_chain($l['nodes'], $l['states'], $l['spare']),
-    };
-}
-
-const HACK_ZONES = ['INTERN', 'BEHÖRDE', 'VPN', 'WARTUNG', 'GAST', 'EXTERN'];
-const HACK_PORTS = [22, 53, 80, 443, 636, 1433, 3389, 8443];
-
-/** Erste passende Regel entscheidet; ohne Treffer wird abgewiesen. */
-function hack_firewall_passes(array $rules, array $p): bool
-{
-    foreach ($rules as $r) {
-        if (($r['zone'] === '*' || $r['zone'] === $p['zone']) && ($r['proto'] === '*' || $r['proto'] === $p['proto']) && (!$r['ports'] || in_array($p['port'], $r['ports'], true)) && ($r['signed'] === null || $r['signed'] === $p['signed'])) {
-            return $r['allow'];
-        }
-    }
-    return false;
-}
-
-/** Regelwerk und Pakete, von denen genau eines durchkommt. */
-function hack_puzzle_firewall(int $rules, int $packets): array
-{
-    $pick = fn(array $a) => $a[random_int(0, count($a) - 1)];
-    $packet = fn() => ['zone' => $pick(HACK_ZONES), 'proto' => $pick(['TCP', 'UDP']), 'port' => $pick(HACK_PORTS), 'signed' => random_int(0, 1) === 1];
-    do {
-        $set = [];
-        for ($i = 0; $i < $rules; $i++) {
-            $ports = HACK_PORTS;
-            shuffle($ports);
-            $ports = array_slice($ports, 0, random_int(0, 3));
-            sort($ports);
-            $set[] = ['allow' => $i >= 2 && random_int(1, 100) <= 45, 'zone' => random_int(1, 100) <= 30 ? '*' : $pick(HACK_ZONES), 'proto' => $pick(['*', 'TCP', 'UDP']), 'ports' => $ports, 'signed' => $pick([null, null, true, false])];
-        }
-        $pass = null;
-        $deny = [];
-        for ($i = 0; $i < 600 && (!$pass || count($deny) < $packets - 1); $i++) {
-            $p = $packet();
-            if (hack_firewall_passes($set, $p)) {
-                $pass ??= $p;
-            } elseif (!in_array($p, $deny, true) && count($deny) < $packets - 1) {
-                // Nur Pakete, die mindestens eine Erlaubt-Regel knapp verfehlen oder von einer früheren Regel gestoppt werden
-                $deny[] = $p;
-            }
-        }
-    } while (!$pass || count($deny) < $packets - 1);
-    $pos = random_int(0, $packets - 1);
-    array_splice($deny, $pos, 0, [$pass]);
-    return ['rules' => $set, 'packets' => $deny, 'answer' => $pos];
-}
-
-/** Zugangscode: Treffer an richtiger Stelle und richtige Zeichen an falscher Stelle. */
-function hack_puzzle_code(int $length, int $symbols): array
-{
-    $abc = substr('0123456789ABCDEF', 0, $symbols);
-    $code = '';
-    for ($i = 0; $i < $length; $i++) {
-        $code .= $abc[random_int(0, $symbols - 1)];
-    }
-    return ['answer' => $code, 'symbols' => $abc, 'tries' => []];
-}
-
-/** @return array{0:int,1:int} [richtige Stelle, falsche Stelle] */
-function hack_code_score(string $code, string $guess): array
-{
-    $exact = $common = 0;
-    for ($i = 0; $i < strlen($code); $i++) {
-        $exact += ($guess[$i] ?? '') === $code[$i] ? 1 : 0;
-    }
-    foreach (count_chars($code, 1) as $c => $n) {
-        $common += min($n, substr_count($guess, chr($c)));
-    }
-    return [$exact, $common - $exact];
-}
-
-const HACK_BYTES = ['1C', '55', '7A', 'BD', 'E9', 'FF'];
-
-/** Speicherabbild: abwechselnd Zeile und Spalte; drei Signaturen müssen in den Puffer. Der Weg wird zuerst gelegt, dann der Rest gefüllt. */
-function hack_puzzle_matrix(int $n, int $spare): array
-{
-    $grid = [];
-    for ($i = 0; $i < $n * $n; $i++) {
-        $grid[] = HACK_BYTES[random_int(0, count(HACK_BYTES) - 1)];
-    }
-    $length = $n >= 6 ? 7 : 6;
-    do {
-        $path = [];
-        $line = 0; // erste Wahl in der obersten Zeile
-        for ($i = 0; $i < $length; $i++) {
-            $free = array_values(array_filter(range(0, $n - 1), fn($k) => !in_array($i % 2 === 0 ? $line * $n + $k : $k * $n + $line, $path, true)));
-            if (!$free) {
-                break;
-            }
-            $k = $free[random_int(0, count($free) - 1)];
-            $path[] = $i % 2 === 0 ? $line * $n + $k : $k * $n + $line;
-            $line = $k;
-        }
-        $bytes = array_map(fn($c) => $grid[$c], $path);
-        $goals = $length === 7 ? [array_slice($bytes, 0, 3), array_slice($bytes, 2, 3), array_slice($bytes, 3, 4)] : [array_slice($bytes, 0, 3), array_slice($bytes, 2, 4)];
-    } while (count($path) < $length || count(array_unique(array_map(fn($g) => implode(' ', $g), $goals))) < count($goals));
-    shuffle($goals);
-    return ['size' => $n, 'grid' => $grid, 'goals' => $goals, 'buffer' => $length + $spare, 'answer' => $path];
-}
-
-function hack_matrix_solved(array $s, array $path): bool
-{
-    $n = $s['size'];
-    if (!$path || count($path) > $s['buffer'] || count(array_unique($path)) !== count($path)) {
-        return false;
-    }
-    $line = 0;
-    foreach ($path as $i => $cell) {
-        if (!is_int($cell) || $cell < 0 || $cell >= $n * $n || ($i % 2 === 0 ? intdiv($cell, $n) : $cell % $n) !== $line) {
-            return false;
-        }
-        $line = $i % 2 === 0 ? $cell % $n : intdiv($cell, $n);
-    }
-    $bytes = ' ' . implode(' ', array_map(fn($c) => $s['grid'][$c], $path)) . ' ';
-    foreach ($s['goals'] as $g) {
-        if (!str_contains($bytes, ' ' . implode(' ', $g) . ' ')) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
- * Zertifikatskette: Jeder Klick dreht ein Zertifikat und alle, die davon abhängen, eine Stelle weiter; alle müssen auf 0. Die Abhängigkeiten
- * sind kreisfrei: Wer bei den Zertifikaten anfängt, auf die niemand mehr einwirkt, findet die einzige Lösung.
- */
-function hack_puzzle_chain(int $nodes, int $states, int $spare): array
-{
-    do {
-        $order = range(0, $nodes - 1);
-        shuffle($order);
-        $links = array_fill(0, $nodes, []);
-        foreach ($order as $i => $node) {
-            $later = array_slice($order, $i + 1);
-            shuffle($later);
-            $links[$node] = array_slice($later, 0, random_int(1, 3));
-            sort($links[$node]);
-        }
-        $clicks = array_map(fn() => random_int(0, $states - 1), $order);
-        $values = array_fill(0, $nodes, 0);
-        foreach ($clicks as $node => $c) {
-            foreach ([$node, ...$links[$node]] as $t) {
-                $values[$t] = (($values[$t] - $c) % $states + $states) % $states;
-            }
-        }
-    } while (array_sum($clicks) < $nodes + 1);
-    return ['links' => $links, 'values' => $values, 'states' => $states, 'moves' => array_sum($clicks) + $spare, 'answer' => $clicks];
-}
-
-function hack_chain_solved(array $s, array $clicks): bool
-{
-    if (count($clicks) > $s['moves']) {
-        return false;
-    }
-    $v = $s['values'];
-    foreach ($clicks as $node) {
-        if (!is_int($node) || !isset($v[$node])) {
-            return false;
-        }
-        foreach ([$node, ...$s['links'][$node]] as $t) {
-            $v[$t] = ($v[$t] + 1) % $s['states'];
-        }
-    }
-    return array_sum($v) === 0;
-}
-
-/** Aufgabe ohne Lösung (für die Anzeige). */
-function hack_public_state(array $h): array
-{
-    return array_diff_key(json_decode((string) $h['state'], true) ?: [], ['answer' => 1]);
-}
-
-/** Antwort auf die aktuelle Stufe. Gibt [Sitzung, Meldung] zurück ('' = weiter). */
-function hack_answer(array $h, string $answer): array
-{
-    if ($h['status'] !== 'session' || (int) $h['stage'] < 1) {
-        return [$h, ''];
-    }
-    $l = HACK_LEVELS[$h['level']];
-    $s = json_decode((string) $h['state'], true) ?: [];
-    $stage = (int) $h['stage'];
-    $ints = fn() => array_map('intval', array_filter(explode(',', $answer), fn($x) => preg_match('/^\d{1,3}$/', $x)));
-    $trace = ['trace' => hack_trace($h), 'trace_at' => now()];
-    if ($stage === 2) {
-        $guess = strtoupper(preg_replace('/\s+/', '', $answer));
-        if (strlen($guess) !== $l['code'] || strspn($guess, $s['symbols']) !== $l['code']) {
-            return [$h, 'Der Code hat ' . $l['code'] . ' Zeichen aus ' . implode(' ', str_split($s['symbols'])) . '.'];
-        }
-        $s['tries'][] = [$guess, ...hack_code_score($s['answer'], $guess)];
-        if ($guess !== $s['answer'] && count($s['tries']) < $l['tries']) {
-            return [hack_save($h, $trace + ['state' => json_encode($s)]) ?? hack_by_id((int) $h['id']), ''];
-        }
-    }
-    $ok = match ($stage) {
-        1 => $answer !== '' && ctype_digit($answer) && (int) $answer === $s['answer'],
-        2 => $guess === $s['answer'],
-        3 => hack_matrix_solved($s, $ints()),
-        default => hack_chain_solved($s, $ints()),
-    };
-    if (!$ok) {
-        // Falsch: Rückverfolgung springt, die Aufgabe wird ausgetauscht (kein Ausprobieren)
-        $n = hack_save($h, ['trace' => min(100, $trace['trace'] + $l['miss']), 'mistakes' => (int) $h['mistakes'] + 1, 'state' => json_encode(hack_puzzle($stage, $l))] + $trace);
-        if ($n) {
-            hack_log((int) $h['id'], 'miss', ['faction_id' => $h['faction_id'], 'label' => HACK_STAGES[$stage], 'details' => 'Rückverfolgung ' . round((float) $n['trace']) . ' %']);
-        }
-        return [hack_tick($n ?? hack_by_id((int) $h['id'])), $n ? ['', 'Paket verworfen. Das Regelwerk wurde gewechselt.', 'Zu viele Versuche. Der Code wurde geändert.', 'Signatur ungültig. Der Speicher wurde neu gewürfelt.', 'Kette ungültig. Die Zertifikate wurden neu ausgestellt.'][$stage] : ''];
-    }
-    if ($stage === 1 && (int) $h['round'] < $l['rounds']) {
-        return [hack_save($h, ['round' => (int) $h['round'] + 1, 'state' => json_encode(hack_puzzle(1, $l))] + $trace) ?? hack_by_id((int) $h['id']), ''];
-    }
-    if ($stage < count(HACK_STAGES)) {
-        $n = hack_save($h, ['stage' => $stage + 1, 'round' => 1, 'state' => json_encode(hack_puzzle($stage + 1, $l))] + $trace);
-    } else {
-        // Im System: Spuren halb verwischt, ab jetzt zählt jeder Schritt und die Uhr
-        $n = hack_save($h, ['status' => 'access', 'stage' => $stage + 1, 'state' => null, 'trace' => round($trace['trace'] / 2, 1), 'trace_at' => now(), 'access_at' => now(),
-            'expires_at' => date('Y-m-d H:i:s', time() + hack_settings()['access_minutes'] * 60)]);
-    }
-    if ($n) {
-        hack_log((int) $h['id'], 'stage', ['faction_id' => $h['faction_id'], 'label' => HACK_STAGES[$stage], 'details' => 'Rückverfolgung ' . round($trace['trace']) . ' %, Fehlversuche ' . (int) $h['mistakes']]);
-        if ($n['status'] === 'access') {
-            hack_log((int) $h['id'], 'access', ['faction_id' => $h['faction_id'], 'label' => faction_by_id((int) $h['faction_id'])['name'] ?? '']);
-            (int) $h['mistakes'] > 0 && hack_trace_add($h, 'miss', (int) $h['mistakes'] . ' abgewiesene Anmeldungen');
-        }
-    }
-    return [$n ?? hack_by_id((int) $h['id']), ''];
 }
 
 // -------------------------------------------------------------- im System

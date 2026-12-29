@@ -266,12 +266,19 @@ Unter *Administration → Fälschungen* (nur Hauptadministrator, Vorgabe aus) la
 
 ### Systemeinbrüche und IT-Forensik (optional)
 
-Unter *Administration → Systemeinbrüche* (nur Hauptadministrator, Vorgabe aus) lassen sich geheime **Hacking-PCs** anlegen. Mit Gegenständen und einem echten Dienstausweis der Behörde wählt sich ein Spieler ins Behördennetz ein und muss vier Sicherheitsstufen überwinden: Firewall, Zugangscode, Speicherabbild, Zertifikatskette. Zeit und Fehler treiben die Rückverfolgung. Ab einer einstellbaren Schwelle bekommt die Polizei einen Hinweis, bei 100 % den Anschluss.
+Unter *Administration → Systemeinbrüche* (nur Hauptadministrator, Vorgabe aus) lassen sich geheime **Hacking-PCs** anlegen. Mit Gegenständen und einem echten Dienstausweis der Behörde wählt sich ein Spieler ins Behördennetz ein und muss vier Sicherheitsstufen überwinden. Zeit und Fehler treiben die Rückverfolgung. Ab einer einstellbaren Schwelle bekommt die Polizei einen Hinweis, bei 100 % den Anschluss.
 
-- **Im System** kann er sich für wenige Minuten umsehen sowie Dokumente und Akteneinträge anlegen und löschen. Was er anlegt, ist echt hinterlegt und besteht die Echtheitsprüfung. Nur die Person, unter deren Kennung es läuft, weiß von nichts.
-- **Internes Protokoll:** Jeder Schritt steht mit Spieler und Lizenz auf der Adminseite, sonst nirgends. Dort lässt sich nach Nummer, Prüfcode, Person oder Spieler suchen, Eingeschleustes entfernen und Gelöschtes wiederherstellen. Bei eingeschleusten Dokumenten sieht nur der Hauptadministrator einen Hinweis.
+- **Terminal:** Der Spieler arbeitet in einer Kommandozeile mit eigenem Dateisystem und Befehlen wie `nmap`, `curl`, `grep`, `xxd`, `crack` und `ssh`. In einem Editor schreibt er eigene Skripte in **gx**, einer kleinen Sprache nach dem Vorbild von Python. Alles ist simuliert: Kein Befehl, keine Abfrage und kein Skript läuft wirklich auf dem Server.
+  1. **Firewall:** im öffentlichen Netz das vergessene Regelwerk finden und die eine Verbindung herauslesen, die durchkommt.
+  2. **Zugangscode:** auf der Freigabe das richtige Konto und die Bauweise seines Kennworts herausfinden, den Rest probiert `crack`.
+  3. **Speicherabbild:** in einem Hexdump einer verketteten Liste folgen und die gültige root-Sitzung übernehmen.
+  4. **Hauptschlüssel:** zu einem Verschlüsselungsskript die Umkehrung schreiben.
+
+  Die Aufgaben entstehen für jeden Einbruch neu. Im Terminal erklären `help`, `man <befehl>` und `cat notizen.txt` den Weg. Zum Ausprobieren zeigt die Adminseite bei laufenden Einbrüchen die Lösung der aktuellen Stufe.
+- **Im System** kann er sich für wenige Minuten mit SQL-Befehlen umsehen sowie Dokumente und Akteneinträge anlegen und löschen. Was er anlegt, ist echt hinterlegt und besteht die Echtheitsprüfung. Nur die Person, unter deren Kennung es läuft, weiß von nichts.
+- **Internes Protokoll:** Jeder Schritt und jeder eingegebene Befehl steht mit Spieler und Lizenz auf der Adminseite, sonst nirgends. Dort lässt sich nach Nummer, Prüfcode, Person oder Spieler suchen, Eingeschleustes entfernen und Gelöschtes wiederherstellen. Bei eingeschleusten Dokumenten sieht nur der Hauptadministrator einen Hinweis.
 - **IT-Forensik:** Jeder Einbruch hinterlässt Spuren im Spiel (Netzknoten, Gerätekennung, benutzter Dienstausweis, berührte Datensätze), aber nie den Spielernamen. Die Justiz wertet sie unter *IT-Forensik* aus und gibt sie an die Polizei weiter. Gleiche Kennungen verknüpfen Vorfälle miteinander.
-- **Spuren verwischen:** Gute Hacker entfernen Spuren oder legen falsche Fährten, jeweils mit einer weiteren Aufgabe. Ohne Fehler bleibt das unsichtbar, mit Fehlern sieht die Justiz eine Lücke oder eine falsche Prüfsumme.
+- **Spuren verwischen:** Gute Hacker entfernen Spuren oder legen falsche Fährten, indem sie die Prüfwerte des Protokolls neu berechnen. Ohne Fehler bleibt das unsichtbar, mit Fehlern sieht die Justiz eine Lücke oder eine falsche Prüfsumme.
 - **Einstellbar:** Schwierigkeit, Gegenstände, Dienstausweis, Abklingzeiten, Polizei im Dienst, Zeit und Änderungen im System, Lesen/Anlegen/Löschen, vertrauliche Einträge, angreifbare Behörden und Dokumentarten. Rechnungen und Todesbescheinigungen sind ab Werk gesperrt.
 
 Eigene Crime-Skripte docken über `docs/API.md`, Abschnitt 8, an.

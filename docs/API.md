@@ -324,7 +324,7 @@ Diese Regeln aus dem Websystem gelten auch hier:
 
 ### Weg A: Terminal öffnen
 
-Der Spieler löst die vier Sicherheitsstufen und hat danach selbst Zugriff.
+Der Spieler überwindet am simulierten Terminal (Kommandozeile und eigene Skripte) die vier Sicherheitsstufen und hat danach selbst Zugriff. Auch ohne Fehler ist die Rückverfolgung je nach Schwierigkeit nach 20 (`extreme`), 25 (`veryhard`) oder 33 Minuten (`hard`) am Ziel; Fehler und auffällige Befehle verkürzen das.
 
 ```lua
 exports.sams_tablet:OpenHack(source, { faction = 'lspd', level = 'extreme', street = 'Grove Street' })

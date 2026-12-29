@@ -15,21 +15,92 @@ $rank = (int) tval("SELECT rank_id FROM users WHERE username = 'officer'");
 tval("SELECT 1 FROM rank_permissions WHERE rank_id = ? AND permission = 'forensics.view'", [$rank]) || texec("INSERT INTO rank_permissions (rank_id, permission) VALUES (?, 'forensics.view')", [$rank]);
 
 // ------------------------------------------------------- Aufgaben sind lösbar
+// Gelöst wird nur mit dem, was auch der Spieler zu sehen bekommt (Texte der Dateien)
 check(tapp('foreach (HACK_LEVELS as $l) {
-    for ($i = 0; $i < 40; $i++) {
-        $f = hack_puzzle_firewall($l["rules"], $l["packets"]);
-        $m = hack_puzzle_matrix($l["size"], $l["spare_buffer"]);
-        $w = hack_puzzle_matrix($l["size"] - 1, $l["spare_buffer"]);
-        $c = hack_puzzle_chain($l["nodes"], $l["states"], $l["spare"]);
-        $clicks = array_merge(...array_map(fn($n, $k) => array_fill(0, $n, $k), $c["answer"], array_keys($c["answer"])));
-        if (array_keys(array_filter($f["packets"], fn($p) => hack_firewall_passes($f["rules"], $p))) !== [$f["answer"]] || !hack_matrix_solved($m, $m["answer"]) || !hack_matrix_solved($w, $w["answer"])
-            || hack_matrix_solved($m, array_slice($m["answer"], 1)) || !hack_chain_solved($c, $clicks) || hack_chain_solved($c, []) || count($clicks) > $c["moves"]) {
-            return false;
+    for ($i = 0; $i < 8; $i++) {
+        $f = hack_make_firewall($l);
+        krsort($f["files"]);
+        $text = current(array_filter($f["files"], fn($t) => !str_contains($t, "ausstehend")));
+        preg_match_all("/^-A EINGANG(?: -s (\S+)\/(\d+))?(?: -p (\w+))?(?: (?:--dport|-m multiport --dports) (\S+))? -j (\w+)$/m", $text, $rules, PREG_SET_ORDER);
+        $pass = [];
+        foreach ($f["relays"] as $name => $ip) {
+            foreach ($f["services"] as $port) {
+                foreach ($rules as $r) {
+                    $bits = (int) $r[2];
+                    if (($r[1] === "" || (ip2long($ip) >> (32 - $bits)) === (ip2long($r[1]) >> (32 - $bits))) && ($r[3] === "" || $r[3] === HACK_SERVICES[$port]) && ($r[4] === "" || in_array((string) $port, explode(",", $r[4]), true))) {
+                        $r[5] === "ACCEPT" && $pass[] = [$name, $port];
+                        break;
+                    }
+                }
+            }
+        }
+        if (count($rules) !== $l["rules"] || $pass !== [[$f["relay"], $f["port"]]] || count($f["files"]) !== $l["drafts"] + 1) {
+            return "Firewall";
+        }
+    }
+    for ($i = 0; $i < 30; $i++) {
+        $pw = hack_make_password($l);
+        preg_match("/^sysop:x:27:(\w+)$/m", $pw["files"]["it/gruppen"], $m);
+        $user = $m[1];
+        preg_match("/^" . $user . ":.*:([\d.]+)$/m", $pw["files"]["it/konten.bak"], $m);
+        $changed = strtotime($m[1]);
+        $best = [0, ""];
+        foreach ($pw["files"] as $name => $t) {
+            if (str_starts_with($name, "post/") && str_contains($t, "<$user>") && preg_match("/^Datum: (.+)$/m", $t, $d) && strtotime($d[1]) <= $changed && strtotime($d[1]) > $best[0] && preg_match("/\b(" . implode("|", HACK_WORDS) . ")\b/", $t, $w)) {
+                $best = [strtotime($d[1]), $w[1]];
+            }
+        }
+        $word = $l["leet"] ? strtr($best[1], ["a" => "4", "e" => "3", "i" => "1", "o" => "0"]) : $best[1];
+        preg_match("/Leerzeichen: (.+)\./", $pw["files"]["it/kennwortregel.txt"], $m);
+        $mask = strtr(str_replace(", ", "", $m[1]), ["Wort" => $word, "Sonderzeichen" => "?s", "Ziffern" => str_repeat("?d", $l["digits"])]);
+        [$space, $re] = hack_mask($mask);
+        if ($user !== $pw["user"] || !preg_match($re, $pw["password"]) || $space > $l["crack"]) {
+            return "Kennwort";
+        }
+        $mem = hack_make_memory($l);
+        $raw = hack_bytes(hex2bin($mem["mem"]));
+        preg_match("/Adresse 0x(\w+)/", $mem["header"], $m);
+        $head = hexdec($m[1]);
+        preg_match("/ab Adresse 0x(\w+)/", $mem["info"], $m);
+        $base = hexdec($m[1]);
+        preg_match("/um (\d+):(\d+)/", $mem["info"], $m);
+        $now = $m[1] * 60 + $m[2];
+        preg_match("/0x(\w\w) = belegt/", $mem["header"], $m);
+        $used = hexdec($m[1]);
+        preg_match_all("/^    u\S+\s+(\w+)(?:\[6\])?;/m", explode("struct sitzung", $mem["header"])[1], $m);
+        $size = ["naechste" => 2, "marke" => 1, "uid" => 1, "ablauf" => 2, "token" => 6];
+        $found = [];
+        $steps = 0;
+        $key = str_contains($mem["header"], "XOR") ? $raw[$head - $base + 2] : 0;
+        for ($at = $raw[$head - $base] + 256 * $raw[$head - $base + 1]; $at && $steps++ < 60;) {
+            $o = $at - $base;
+            $v = [];
+            foreach ($m[1] as $name) {
+                $v[$name] = array_slice($raw, $o, $size[$name]);
+                $o += $size[$name];
+            }
+            if ($v["uid"][0] === 0 && $v["marke"][0] === $used && $v["ablauf"][0] + 256 * $v["ablauf"][1] > $now) {
+                $found[] = strtoupper(bin2hex(pack("C*", ...array_map(fn($b) => $b ^ $key, $v["token"]))));
+            }
+            $at = $v["naechste"][0] + 256 * $v["naechste"][1];
+        }
+        if ($found !== [$mem["token"]] || $steps !== $l["chain"]) {
+            return "Speicherabbild";
+        }
+        $seal = hack_make_seal($l);
+        if (implode("", array_map("chr", Gx::run($seal["inverse"], hack_bytes(hex2bin($seal["data"])))["out"])) !== $seal["key"] || Gx::run($seal["code"], hack_bytes($seal["key"]))["out"] !== hack_bytes(hex2bin($seal["data"]))) {
+            return "Hauptschlüssel";
         }
     }
 }
-return true;'), 'Alle Aufgaben haben eine Lösung, die Firewall genau eine');
-check(tapp('return [hack_code_score("0012", "0101"), hack_code_score("1234", "1234")];') === [[1, 2], [4, 0]], 'Zugangscode: Treffer richtig gezählt');
+return "";') === '', 'Alle vier Stufen lassen sich in jeder Schwierigkeit allein aus den Dateien lösen');
+
+// ------------------------------------------------------------ Skriptsprache
+$gx = fn(string $code, array $data = []) => tapp('return Gx::run($x[0], $x[1]);', [$code, $data]);
+$r = $gx("k = 0x10\nl = []\nfor b in data[1:]:\n    if b == 0: continue\n    elif b > 100 and not b == 200:\n        break\n    l = l + [rol(b ^ k, 1)]\n    out(b)\nprint(hex(l[0]), len(l), -1 % 256)", [9, 1, 0, 2, 101, 3]);
+check($r === ['out' => [1, 2], 'print' => ['0x22 2 255'], 'error' => ''], 'Skript: Schleifen, Bedingungen, Listen, Ausgabe');
+$bad = array_map(fn($c) => $gx($c)['error'], ["while 1:\n    x = 1", 'system("id")', 'phpinfo()', 'x = data.y', '`ls`', "l = [1]\nwhile 1:\n    l = l + l", 'x = ' . str_repeat('(', 300) . '1', 'print(1 / 0)', "if 1:\nprint(1)", 'x = $_GET']);
+check(count(array_filter($bad, fn($e) => str_starts_with($e, 'Zeile '))) === count($bad) && str_contains($bad[0], 'zu lange'), 'Skript: Endlosschleifen, fremde Funktionen und Unsinn enden mit einer Meldung');
 
 // ------------------------------------------------------------ ausgeschaltet
 $start = fn(array $more = []) => api('hack_start', $more + ['site_id' => (int) tval('SELECT MAX(id) FROM hack_sites'), 'license' => 'license:ghost', 'player' => 'Ghost', 'street' => 'Grove Street', 'originals' => []])[1];
@@ -69,20 +140,21 @@ $other = $badge(['number' => 'DA-ANDERE', 'data' => json_encode(['_employee' => 
 // ------------------------------------------------------------ vier Stufen
 $term = new Client(TEST_BASE);
 $state = fn(int $id) => json_decode((string) tval('SELECT state FROM hacks WHERE id = ?', [$id]), true) ?: [];
-$solution = function (array $s): string {
-    if (isset($s['links'])) {
-        $c = [];
-        foreach ($s['answer'] as $node => $n) {
-            $c = array_merge($c, array_fill(0, $n, $node));
-        }
-        return implode(',', $c);
-    }
-    return is_array($s['answer']) ? implode(',', $s['answer']) : (string) $s['answer'];
+$cmd = function (string $session, string $line) use ($term): array {
+    $term->post('/hack.php', ['s' => $session, 'a' => 'cmd', 'x' => $line]);
+    $r = json_decode($term->body, true) ?: [];
+    return $r + ['text' => implode("\n", array_column($r['lines'] ?? [], 0)), 'open' => false];
 };
-$break = function (string $session, int $id, int $target) use ($term, $state, $solution): void {
-    $term->post('/hack.php', ['s' => $session, 'a' => 'target', 'f' => (string) $target]);
-    for ($i = 0; $i < 12 && tval('SELECT status FROM hacks WHERE id = ?', [$id]) === 'session'; $i++) {
-        $term->post('/hack.php', ['s' => $session, 'a' => 'answer', 'x' => $solution($state($id))]);
+$solve = function (string $session, int $id) use ($cmd): array {
+    foreach (tapp('return hack_solution(hack_by_id($x[0]));', [$id]) as $line) {
+        $r = $cmd($session, $line);
+    }
+    return $r ?? [];
+};
+$break = function (string $session, int $id, string $target) use ($cmd, $solve): void {
+    $cmd($session, 'connect ' . $target);
+    for ($i = 0; $i < 4; $i++) {
+        $solve($session, $id);
     }
 };
 $counts = fn() => [(int) tval('SELECT COUNT(*) FROM audit_log'), (int) tval("SELECT COUNT(*) FROM notifications WHERE kind <> 'forensics'"), (int) tval('SELECT COUNT(*) FROM discord_queue')];
@@ -91,30 +163,48 @@ $r = $start(['originals' => [$token]]);
 $s = $r['session'];
 $id = (int) $r['id'];
 $term->get('/hack.php?s=' . $s);
-check($r['ok'] && $term->status === 200 && $term->has('Ziel wählen') && substr_count($term->body, 'class="hk-target"') === 1 && (new Client(TEST_BASE))->get('/hack.php?s=' . str_repeat('a', 48))->status === 404, 'Der Ausweis öffnet nur das Netz seiner Behörde');
-$term->post('/hack.php', ['s' => $s, 'a' => 'target', 'f' => (string) $doj]);
+check($r['ok'] && $term->status === 200 && $term->has('id="con"') && substr_count($term->body, 'connect lspd') === 1 && !$term->has('connect doj') && (new Client(TEST_BASE))->get('/hack.php?s=' . str_repeat('a', 48))->status === 404, 'Der Ausweis öffnet nur das Netz seiner Behörde');
+$cmd($s, 'connect ' . $doj);
 check((int) tval('SELECT stage FROM hacks WHERE id = ?', [$id]) === 0, 'Andere Behörden bleiben zu');
-$term->post('/hack.php', ['s' => $s, 'a' => 'target', 'f' => (string) $pd]);
-$st = $state($id);
-check($term->has('Firewall') && $term->has('ERLAUBEN') && $term->has('Rückverfolgung</span>') && !$term->has('kein Ziel') && !$term->has('&quot;answer'), 'Stufe 1 wird gezeigt, ohne die Lösung zu verraten');
-$term->post('/hack.php', ['s' => $s, 'a' => 'answer', 'x' => (string) (($st['answer'] + 1) % count($st['packets']))]);
+$r = $cmd($s, 'connect LSPD');
+$fw = $state($id)['fw'];
+check($r['stage'] === 1 && $r['open'] && str_contains($r['text'], $fw['net'] . '.0/24') && !str_contains($term->body, '"relay"') && !str_contains($term->get('/hack.php?s=' . $s)->body, $fw['dir']), 'Verbunden, die Seite verrät nichts über die Lösung');
+$map = $cmd($s, "nmap {$fw['net']}.0/24")['text'] . $cmd($s, 'nmap gw')['text'];
+$dir = $cmd($s, 'curl www/robots.txt')['text'];
+$list = $cmd($s, "curl www/{$fw['dir']}/")['text'];
+$file = array_key_first($fw['files']);
+$rules = $cmd($s, "curl www/{$fw['dir']}/$file");
+$grep = $cmd($s, "curl www/{$fw['dir']}/$file | grep accept | wc");
+check(str_contains($map, 'gw') && str_contains($map, $fw['services'][0] . '/') && str_contains($dir, "/{$fw['dir']}/") && str_contains($list, $file) && str_contains($rules['text'], '-A EINGANG') && str_contains($grep['text'], 'Zeilen') && str_contains($cmd($s, 'cat stationen.txt')['text'], reset($fw['relays'])), 'Netz absuchen führt zum vergessenen Regelwerk');
+$cmd($s, "wget www/{$fw['dir']}/$file");
+check(str_contains($cmd($s, 'ls')['text'], $file) && str_contains($cmd($s, "grep eingang $file")['text'], '-A EINGANG') && str_contains($cmd($s, 'cat /etc/passwd')['text'], 'gibt es nicht') && str_contains($cmd($s, 'cat ../../app/hack.php')['text'], 'gibt es nicht')
+    && str_contains($cmd($s, 'cat notizen.txt; id')['text'], 'gibt es nicht') && str_contains($cmd($s, 'uname -a')['text'], 'nicht gefunden') && str_contains($cmd($s, 'select * from users')['text'], 'Keine Verbindung'), 'Nur erfundene Dateien und Befehle, nichts vom echten Server');
+$before = (float) tval('SELECT trace FROM hacks WHERE id = ?', [$id]);
+$wrong = $fw['relay'] === array_key_first($fw['relays']) ? array_key_last($fw['relays']) : array_key_first($fw['relays']);
+$r = $cmd($s, "tunnel $wrong gw:{$fw['port']}");
 $h = trow('SELECT * FROM hacks WHERE id = ?', [$id]);
-check((int) $h['mistakes'] === 1 && (float) $h['trace'] >= 8 && $state($id) != $st && $term->has('Paket verworfen'), 'Fehler treibt die Rückverfolgung und tauscht die Aufgabe');
+check((int) $h['mistakes'] === 1 && (float) $h['trace'] >= $before + 8 && $state($id)['fw']['files'] != $fw['files'] && $state($id)['fw']['relays'] === $fw['relays'] && str_contains($r['text'], 'Abgewiesen'), 'Fehler treibt die Rückverfolgung und tauscht das Regelwerk');
 $term->post('/hack.php', ['s' => $s, 'a' => 'newdoc', 'type' => 'schreiben']);
-$term->get('/hack.php?s=' . $s . '&v=records&q=a');
-check(!$term->has('Akten suchen') && tval('SELECT status FROM hacks WHERE id = ?', [$id]) === 'session', 'Vor der letzten Stufe kommt niemand ins System');
-$seen = [];
-for ($i = 0; $i < 12 && tval('SELECT status FROM hacks WHERE id = ?', [$id]) === 'session'; $i++) {
-    $stage = (int) tval('SELECT stage FROM hacks WHERE id = ?', [$id]);
-    $x = $state($id);
-    if ($stage === 2 && !$x['tries']) {
-        $term->post('/hack.php', ['s' => $s, 'a' => 'answer', 'x' => strtr($x['answer'], '01234567', '12345670')]);
-        $seen['tries'] = count($state($id)['tries']) === 1 && $term->has('Versuch 2 von');
-    }
-    $term->post('/hack.php', ['s' => $s, 'a' => 'answer', 'x' => $solution($state($id))]);
-    $seen[$stage] = true;
-}
-check(array_keys($seen) === [1, 'tries', 2, 3, 4] && $seen['tries'] && $term->has('Du bist im System') && $term->has('Akten suchen'), 'Alle vier Stufen gelöst, Zugriff auf das System');
+$term->get('/hack.php?s=' . $s . '&v=newdoc&type=schreiben');
+check($term->has('id="con"') && !$term->has('Ausgestellt von') && tval('SELECT status FROM hacks WHERE id = ?', [$id]) === 'session' && str_contains($cmd($s, 'ssh x@core')['text'], 'nicht erreichbar') && str_contains($cmd($s, 'su 001122334455')['text'], 'core'), 'Vor der letzten Stufe kommt niemand ins System');
+$r = $solve($s, $id);
+check($r['stage'] === 2 && str_contains($cmd($s, 'ls /srv/share')['text'], 'post/'), 'Stufe 1: Tunnel steht, Freigabe erreichbar');
+$pw = $state($id)['pw'];
+$hit = $cmd($s, "crack {$pw['user']} {$pw['mask']}")['text'];
+check(str_contains($hit, 'Treffer: ' . $pw['password']) && str_contains($cmd($s, "crack {$pw['user']} ?l?l?l?l?l?l?d")['text'], 'zu lang') && str_contains($cmd($s, "crack {$pw['user']} falsch?d")['text'], 'Kein Treffer') && !str_contains(json_encode($pw['files']), $pw['password']), 'crack findet das Kennwort nur mit der passenden Maske');
+$r = $cmd($s, 'ssh ' . $pw['user'] . '@core');
+$asked = $r['secret'] && $r['prompt'] === 'Kennwort:';
+$no = $cmd($s, 'falsch');
+check($asked && str_contains($no['text'], 'abgelehnt') && (int) tval('SELECT mistakes FROM hacks WHERE id = ?', [$id]) === 2 && $solve($s, $id)['stage'] === 3, 'Stufe 2: Kennwortabfrage, falsches Kennwort zählt als Fehler');
+$dump = $cmd($s, 'xxd /var/crash/core.dump')['text'];
+check(str_contains(str_replace(' ', '', preg_replace('/^.{6}(.{48}).*$/m', '$1', $dump)), strtoupper(substr($state($id)['mem']['mem'], 0, 32))) && str_contains($cmd($s, 'cat /usr/include/sitzung.h')['text'], 'struct sitzung') && $solve($s, $id)['stage'] === 4, 'Stufe 3: Speicherabbild lesen, Sitzung übernehmen');
+$seal = $state($id)['seal'];
+$term->post('/hack.php', ['s' => $s, 'a' => 'save', 'file' => '~/unseal.gx', 'x' => $seal['inverse']]);
+$saved = str_contains($term->body, '"saved":true');
+$term->post('/hack.php', ['s' => $s, 'a' => 'save', 'file' => '/root/seal.gx', 'x' => 'out(1)']);
+check($saved && !str_contains($term->body, '"saved":true') && str_contains($cmd($s, 'gx unseal.gx /root/tresor.key')['text'], 'Text: ' . $seal['key']), 'Stufe 4: Eigenes Skript entschlüsselt den Hauptschlüssel');
+$r = $solve($s, $id);
+check($r['status'] === 'access' && $r['open'] && str_contains($r['text'], 'Du bist im System') && $r['left'] > 500, 'Alle vier Stufen gelöst, Zugriff auf das System');
 
 // ------------------------------------------------- umsehen, anlegen, löschen
 texec("INSERT INTO patients (faction_id, first_name, last_name, dob, gender, citizen_id, created_at, updated_at) VALUES (?, 'Vito', 'Verdacht', '1985-02-03', 'm', 'HACK1', ?, ?)", [$pd, date('Y-m-d H:i:s'), date('Y-m-d H:i:s')]);
@@ -123,16 +213,19 @@ foreach ([['Verhör vom Montag', 'Hat gestanden.', 0], ['Zeugenschutz', 'Streng 
     texec("INSERT INTO entries (faction_id, patient_id, type, title, content, confidential, occurred_at, created_by, created_at, updated_at) VALUES (?, ?, 'Sonstiges', ?, ?, ?, ?, ?, ?, ?)", [$pd, $pid, $t, $c, $conf, date('Y-m-d H:i:s'), $copUser['id'], date('Y-m-d H:i:s'), date('Y-m-d H:i:s')]);
 }
 $foreign = (int) tval('SELECT id FROM patients WHERE faction_id <> ? AND merged_into IS NULL ORDER BY id LIMIT 1', [$pd]);
-$term->get('/hack.php?s=' . $s . '&v=records&q=verdacht');
-check($term->has('Verdacht'), 'Akten durchsuchen');
-$term->get("/hack.php?s=$s&v=record&id=$pid");
-check($term->has('Hat gestanden.') && $term->has('Vertraulicher Eintrag') && !$term->has('Streng geheim') && !$term->has('Zeugenschutz'), 'Akte lesen, vertrauliche Einträge bleiben versiegelt');
-$term->get("/hack.php?s=$s&v=record&id=$foreign");
-check(!$term->has('<h2>Einträge</h2>'), 'Akten anderer Behörden sind nicht erreichbar');
+check(str_contains($cmd($s, "select * from akten where name like '%verdacht%'")['text'], 'Verdacht, Vito') || str_contains($cmd($s, "select * from akten where name like '%verdacht%'")['text'], 'Vito'), 'Akten durchsuchen');
+$x = $cmd($s, "select * from eintraege where akte = $pid")['text'];
+check(str_contains($x, 'Hat gestanden.') && str_contains($x, 'Vertraulicher Eintrag') && !str_contains($x, 'Streng geheim') && !str_contains($x, 'Zeugenschutz'), 'Akte lesen, vertrauliche Einträge bleiben versiegelt');
+check(str_contains($cmd($s, "SELECT * FROM akten WHERE nr = $foreign;")['text'], 'Keine Akte'), 'Akten anderer Behörden sind nicht erreichbar');
+$x = $cmd($s, "select * from akten where name like '%a%' union select password_hash from users")['text'] . $cmd($s, "select * from akten where nr = 1 or 1=1")['text'] . $cmd($s, "drop table users")['text'] . $cmd($s, "select * from users where nr = 1")['text'];
+check(substr_count($x, 'Syntaxfehler') === 2 && str_contains($x, 'nicht gefunden') && str_contains($x, 'gibt es nicht') && !str_contains($x, '$2y$'), 'Nur die vorgesehenen Abfragen, kein freies SQL');
+$x = $cmd($s, "insert into dokumente (art, akte) values ('schreiben', $pid)");
+check(($x['go'] ?? null) === ['v' => 'newdoc', 'type' => 'schreiben', 'r' => $pid] && !isset($cmd($s, "insert into dokumente (art) values ('rechnung')")['go']) && str_contains($cmd($s, 'select * from arten')['text'], 'schreiben') && str_contains($cmd($s, 'select * from personal')['text'], $copUser['name']), 'Anlegen öffnet die Eingabemaske, gesperrte Arten nicht');
+$calm = fn() => texec('UPDATE hacks SET trace = 5 WHERE id = ?', [$id]);
+$calm();
 $term->get("/hack.php?s=$s&v=newdoc&r=$pid&type=schreiben");
 check($term->has('Ausgestellt von') && $term->has('Im System hinterlegen') && !$term->has('>Rechnung<'), 'Eingabemaske für ein Dokument, gesperrte Arten fehlen');
 $plain = tapp('set_faction_context($x[0]); $out = []; foreach (forgery_fields(doc_type("schreiben")) as $f) { if (isset($f["name"]) && !empty($f["required"])) { $out[$f["name"]] = ($f["type"] ?? "") === "date" ? date("Y-m-d") : (isset($f["options"]) ? (string) array_key_first($f["options"]) : "Freispruch erster Klasse"); } } return $out;', [$pd]);
-$calm = fn() => texec('UPDATE hacks SET trace = 5 WHERE id = ?', [$id]);
 $fields = array_combine(array_map(fn($k) => "d[$k]", array_keys($plain)), array_values($plain));
 $term->post('/hack.php', ['s' => $s, 'a' => 'newdoc', 'type' => 'schreiben', 'r' => (string) $pid, 'i' => '0'] + $fields);
 check($term->has('Aussteller wählen.'), 'Ohne Aussteller geht es nicht');
@@ -151,36 +244,51 @@ check($entry && $cop->has('Alibi bestätigt') && !$cop->has('Systemeinbr') && !$
 $calm();
 $old = (int) tval("SELECT id FROM entries WHERE title = 'Verhör vom Montag'");
 $secret = (int) tval("SELECT id FROM entries WHERE title = 'Zeugenschutz'");
-$term->post('/hack.php', ['s' => $s, 'a' => 'delentry', 'id' => (string) $secret]);
-$term->post('/hack.php', ['s' => $s, 'a' => 'delentry', 'id' => (string) $old]);
+$cmd($s, "delete from eintraege where id = $secret");
+$cmd($s, 'delete from eintraege');
+$cmd($s, "delete from eintraege where id = $old");
 check(!trow('SELECT id FROM entries WHERE id = ?', [$old]) && trow('SELECT id FROM entries WHERE id = ?', [$secret]), 'Eintrag gelöscht, versiegelte Einträge nicht');
 $term->post('/hack.php', ['s' => $s, 'a' => 'newdoc', 'type' => 'schreiben', 'r' => (string) $pid, 'i' => (string) $copUser['id']] + $fields);
 $calm();
 $doc2 = trow('SELECT * FROM documents ORDER BY id DESC LIMIT 1');
 $calm();
 $term->get("/hack.php?s=$s&v=doc&id={$doc2['id']}");
-check($term->has('Freispruch erster Klasse') && $term->has('Dokument löschen'), 'Dokument im System ansehen');
-$term->post('/hack.php', ['s' => $s, 'a' => 'deldoc', 'id' => (string) $doc2['id']]);
+check(($cmd($s, 'view ' . $doc2['number'])['go'] ?? null) === ['v' => 'doc', 'id' => (int) $doc2['id']] && $term->get("/hack.php?s=$s&v=doc&id={$doc2['id']}")->has('Freispruch erster Klasse') && $term->has('Zurück zur Konsole'), 'Dokument im System ansehen');
+$cmd($s, "delete from dokumente where nummer = '{$doc2['number']}'");
 check(!trow('SELECT id FROM documents WHERE id = ?', [$doc2['id']]) && $ext('verify', ['code' => $doc2['verify_code']])['found'] === false, 'Dokument gelöscht: Prüfcode unbekannt');
 check($counts() === [$quiet[0] + 1, $quiet[1], $quiet[2]] && tval('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1') === 'patient.view', 'Kein Eintrag im Zugriffsprotokoll, keine Meldung, kein Discord');
 
 // ---------------------------------------------- Spuren verwischen/verschleiern
 $calm();
 $trace = fn(string $kind) => trow('SELECT * FROM hack_traces WHERE hack_id = ? AND kind = ? ORDER BY id LIMIT 1', [$id, $kind]);
-$term->get("/hack.php?s=$s&v=traces");
 $device = $trace('device');
-check($term->has('DA-ECHT (Officer Bohne)') && $term->has($device['label']) && !$term->has('license:ghost') && $term->has('1 abgewiesene Anmeldungen') && $term->has('Grove Street'), 'Eigene Spuren sichtbar, ohne Lizenz');
-$solve = function (int $t, string $mode, int $fails = 0) use ($term, $s, $id, $state, $solution): void {
-    $term->post('/hack.php', ['s' => $s, 'a' => $mode, 't' => (string) $t]);
-    for ($i = 0; $i < $fails; $i++) {
-        $term->post('/hack.php', ['s' => $s, 'a' => 'answer', 'x' => '0']);
+$x = $cmd($s, 'log')['text'];
+check(str_contains($x, 'DA-ECHT (Officer Bohne)') && str_contains($x, $device['label']) && !str_contains($x, 'license:ghost') && str_contains($x, '2 abgewiesene Anmeldungen') && str_contains($x, 'Grove Street'), 'Eigene Spuren sichtbar, ohne Lizenz');
+// Die Kette nachrechnen wie der Spieler: mit chain.gx, K und Anfangswert aus audit.conf und den Bytes aus log
+$conf = $cmd($s, 'cat /etc/audit/audit.conf')['text'];
+$chain = $cmd($s, 'cat /etc/audit/chain.gx')['text'];
+preg_match('/anfang = 0x(\w\w)/', $conf, $m0);
+preg_match('/K +=.*0x(\w\w)/', $conf, $m1);
+preg_match_all('/^(?:\d+|Ende) +((?:[0-9A-F]{2} ){3}[0-9A-F]{2}) +([0-9A-F]{2})/m', $x, $m2, PREG_SET_ORDER);
+$prev = $m0[1];
+$fits = count($m2) > 5;
+foreach ($m2 as $line) {
+    $sum = $gx(preg_replace('/^K = 0\b/m', 'K = 0x' . $m1[1], $chain), array_map('hexdec', [$prev, ...explode(' ', $line[1])]))['print'][0] ?? '';
+    $fits = $fits && $sum === '0x' . $line[2];
+    $prev = $line[2];
+}
+check($fits, 'Prüfwertkette lässt sich mit chain.gx nachrechnen');
+$edit = function (int $t, string $mode, int $fails = 0) use ($cmd, $s, $id): string {
+    for ($i = 0; $i <= $fails; $i++) {
+        [$nr, $value] = tapp('$h = hack_by_id($x[0]); $l = hack_traces($x[0]); $nr = array_search($x[1], array_map("intval", array_column($l, "id")), true) + 1; return [$nr, hack_audit_task(json_decode($h["state"], true)["audit"], $l, $nr)[$x[2]]];', [$id, $t, $mode]);
+        $r = $cmd($s, sprintf('%s %d %02X', $mode, $nr, $i < $fails ? $value ^ 1 : $value));
     }
-    $term->post('/hack.php', ['s' => $s, 'a' => 'answer', 'x' => $solution($state($id))]);
+    return $r['text'];
 };
-$solve((int) $device['id'], 'wipe');
-$solve((int) $trace('badge')['id'], 'mask');
-$solve((int) $trace('connect')['id'], 'mask', 1);
-$solve((int) $trace('miss')['id'], 'wipe', 1);
+$calm();
+$clean = [$edit((int) $device['id'], 'wipe'), $edit((int) $trace('badge')['id'], 'mask')];
+$dirty = [$edit((int) $trace('connect')['id'], 'mask', 1), $edit((int) $trace('miss')['id'], 'wipe', 1)];
+check(!array_filter($clean, fn($t) => !str_starts_with($t, 'Sauber')) && !array_filter($dirty, fn($t) => !str_contains($t, 'unsauber')) && !str_contains($cmd($s, 'log')['text'], $device['label']), 'wipe und mask melden sauber oder unsauber');
 $b = $trace('badge');
 check($trace('device')['state'] === 'wiped' && $b['state'] === 'masked' && !str_contains($b['shown'], 'DA-ECHT') && $trace('miss')['state'] === 'wiped' && (int) $trace('connect')['fails'] === 1, 'Spuren verwischt und verschleiert');
 check((int) tval("SELECT COUNT(*) FROM hack_log WHERE hack_id = ? AND action IN ('wipe', 'mask')", [$id]) === 4, 'Das interne Protokoll hält auch das fest');
@@ -222,7 +330,7 @@ $admin->get('/index.php?p=hacks&q=' . $doc['verify_code']);
 check($admin->has($doc['number']) && $admin->has('Dokument eingeschleust') && $admin->has('Ghost'), 'Suche nach dem Prüfcode findet den Einbruch');
 check($admin->get('/index.php?p=hacks&q=GIBTESNICHT')->has('ganz normal ausgestellt'), 'Suche ohne Treffer');
 $admin->get("/index.php?p=hacks&id=$id");
-check($admin->has('license:ghost') && $admin->has('Verhör vom Montag') && $admin->has($device['label']) && $admin->has('spurlos entfernt'), 'Ablauf mit Spieler, Lizenz und wahren Spuren');
+check($admin->has('license:ghost') && $admin->has('Verhör vom Montag') && $admin->has($device['label']) && $admin->has('spurlos entfernt') && $admin->has('connect LSPD') && $admin->has('gx unseal.gx /root/tresor.key') && !$admin->has('Lösung der Stufe'), 'Ablauf mit Spieler, Lizenz und wahren Spuren');
 $admin->post('/index.php?p=factions', ['action' => 'switch', 'faction_id' => (string) $pd]);
 $admin->get('/index.php?p=document&id=' . $doc['id']);
 $marked = $admin->has('Eingeschleust über einen Systemeinbruch');
@@ -246,12 +354,13 @@ $admin->post('/index.php?p=factions', ['action' => 'switch', 'faction_id' => (st
 $tips = fn() => (int) tval("SELECT COUNT(*) FROM notifications WHERE title LIKE '%Cyber-Angriff%'");
 $r = $start(['originals' => [$token]]);
 $id2 = (int) $r['id'];
-$term->post('/hack.php', ['s' => $r['session'], 'a' => 'target', 'f' => (string) $pd]);
-texec('UPDATE hacks SET trace_at = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - 11 * 60), $id2]);
+$cmd($r['session'], 'connect lspd');
+check($admin->get("/index.php?p=hacks&id=$id2")->has('Lösung der Stufe') && $admin->has('tunnel '), 'Lösung zum Ausprobieren nur in der Verwaltung');
+texec('UPDATE hacks SET trace_at = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - 18 * 60), $id2]);
 $st = api('hack_status', ['session' => $r['session'], 'license' => 'license:ghost'])[1];
 $one = $tips();
 check($st['open'] && $st['alarm'] === 1 && $one > 0 && $tips() === $one, 'Ab 50 % Alarm an die Polizei');
-texec('UPDATE hacks SET trace_at = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - 40 * 60), $id2]);
+texec('UPDATE hacks SET trace_at = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - 60 * 60), $id2]);
 $st = api('hack_status', ['session' => $r['session'], 'license' => 'license:ghost'])[1];
 check(!$st['open'] && $st['status'] === 'traced' && $st['alarm'] === 2 && $st['prints'] === [] && $tips() > $one, 'Bei 100 % ist der Anschluss ermittelt');
 $judge->get("/index.php?p=forensics&id=$id2");
@@ -277,7 +386,7 @@ check($e['ok'] && (int) tval('SELECT COUNT(*) FROM hack_traces WHERE hack_id = ?
 check($ext('hack_delete', ['number' => $r['number']])['ok'] && $ext('hack_delete', ['entry_id' => $e['entry_id']])['ok'] && $ext('hack_delete', ['number' => 'GIBTESNICHT'])['ok'] === false && $ext('verify', ['code' => $r['verify_code']])['found'] === false, 'Löschen über die Andockstelle');
 check($ext('hack_document', ['type' => 'rechnung', 'faction' => 'LSPD'])['ok'] === false && $ext('hack_document', ['type' => 'schreiben', 'faction' => 'LSPD', 'person' => ['record_id' => $pid], 'fields' => []])['ok'] === false && (int) tval("SELECT COUNT(*) FROM hacks h WHERE status = 'script' AND NOT EXISTS (SELECT 1 FROM hack_log l WHERE l.hack_id = h.id)") === 0, 'Gesperrte Arten und fehlende Felder: nichts bleibt liegen');
 $x = $ext('hack_session', ['faction' => 'LSPD', 'level' => 'extreme', 'license' => 'license:x', 'player' => 'X']);
-$break($x['session'], (int) $x['id'], $pd);
+$break($x['session'], (int) $x['id'], 'lspd');
 check($x['ok'] && tval('SELECT level FROM hacks WHERE id = ?', [$x['id']]) === 'extreme' && tval('SELECT status FROM hacks WHERE id = ?', [$x['id']]) === 'access' && $ext('hack_result', ['session' => $x['session']])['open'] === true, 'Terminal für ein eigenes Skript, höchste Schwierigkeit lösbar');
 $set('hack_enabled', '0');
 check($start(['originals' => [$token]])['ok'] === false && $ext('hack_session')['ok'] === false && $judge->get('/index.php?p=forensics')->has($inc), 'Ausgeschaltet: keine Einbrüche mehr, alte Vorfälle bleiben lesbar');

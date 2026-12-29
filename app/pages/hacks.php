@@ -69,7 +69,9 @@ $logTable = function (array $rows, bool $withHack) use ($names, $users): void { 
 
 ob_start();
 if ($hack):
-    $rows = all('SELECT * FROM hack_log WHERE hack_id = ? ORDER BY id', [$id]);
+    $rows = all("SELECT * FROM hack_log WHERE hack_id = ? AND action <> 'cmd' ORDER BY id", [$id]);
+    $commands = all("SELECT label, details, created_at FROM hack_log WHERE hack_id = ? AND action = 'cmd' ORDER BY id", [$id]);
+    $solution = hack_solution($hack);
     $site = $hack['site_id'] ? one('SELECT name FROM hack_sites WHERE id = ?', [$hack['site_id']]) : null;
     $traces = hack_traces($id); ?>
 <div class="page-head"><div><h1>Einbruch #<?= $id ?> <span class="badge <?= HACK_STATUS[$hack['status']][0] ?? 'grey' ?>"><?= e(HACK_STATUS[$hack['status']][1] ?? $hack['status']) ?></span></h1><p class="muted">Internes Protokoll. Nur du siehst das, im Spiel erfährt es niemand.</p></div><a class="btn" href="<?= e(url('hacks')) ?>">Übersicht</a></div>
@@ -77,10 +79,14 @@ if ($hack):
     <?php foreach (['Spieler' => $hack['player'], 'Lizenz' => $hack['license'], 'Ziel' => $names[$hack['faction_id']] ?? '–', 'Ort' => trim(($site['name'] ?? $hack['source']) . ($hack['street'] !== '' ? ' (' . $hack['street'] . ')' : '')), 'Beginn' => fmt_datetime($hack['created_at']), 'Im System' => $hack['access_at'] ? fmt_datetime($hack['access_at']) : 'nein',
         'Ende' => $hack['ended_at'] ? fmt_datetime($hack['ended_at']) : 'läuft', 'Fehlversuche' => (string) $hack['mistakes'], 'Rückverfolgung' => round((float) $hack['trace']) . ' %', 'Vorfall bei der Justiz' => $hack['incident'] ?: 'keiner'] as $k => $v): ?><dt><?= e($k) ?></dt><dd><?= e($v) ?></dd><?php endforeach; ?></dl></div>
 <div class="card"><h2>Ablauf</h2><?php $logTable($rows, false); ?><?php if ((int) $hack['faction_id'] !== fid()): ?><p class="hint">Zum Öffnen der Akten und Dokumente oben zu „<?= e($names[$hack['faction_id']] ?? '') ?>“ wechseln.</p><?php endif; ?></div>
+<?php if ($solution): ?><div class="card"><details><summary>Lösung der Stufe „<?= e(HACK_STAGES[(int) $hack['stage']] ?? '') ?>“ zum Ausprobieren</summary><pre class="mono small"><?= e(implode("\n", $solution)) ?></pre></details></div><?php endif; ?>
+<?php if ($commands): ?><div class="card"><details><summary>Befehle (<?= count($commands) ?>)</summary><table class="list compact"><tbody>
+    <?php foreach ($commands as $x): ?><tr><td class="small muted"><?= e(fmt_date($x['created_at'], 'H:i:s')) ?></td><td class="mono small"><?= e($x['label']) ?><?php if ((string) $x['details'] !== ''): ?><details><summary>Inhalt</summary><pre><?= e($x['details']) ?></pre></details><?php endif; ?></td></tr>
+    <?php endforeach; ?></tbody></table></details></div><?php endif; ?>
 <?php if ($traces): ?><div class="card"><h2>Spuren im Spiel</h2><p class="small muted">Links die Wahrheit, rechts was die Justiz sieht.</p>
     <table class="list compact"><thead><tr><th>Art</th><th>Tatsächlich</th><th>Für Ermittler</th></tr></thead><tbody><?php foreach ($traces as $t): ?><tr><td><?= e(TRACE_KINDS[$t['kind']] ?? $t['kind']) ?></td><td><?= e($t['label']) ?></td><td><?= $t['state'] === 'clear' ? 'unverändert' : ($t['state'] === 'masked' ? e($t['shown']) . ($t['fails'] ? ' <span class="badge red">Prüfsumme weicht ab</span>' : ' <span class="badge grey">unauffällig</span>') : ($t['fails'] ? '<span class="badge orange">Lücke sichtbar</span>' : '<span class="badge grey">spurlos entfernt</span>')) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 <?php elseif ($q !== ''):
-    $rows = all('SELECT l.*, h.player FROM hack_log l LEFT JOIN hacks h ON h.id = l.hack_id WHERE l.number LIKE ? OR l.verify_code = ? OR l.label LIKE ? OR h.player LIKE ? OR h.license LIKE ? ORDER BY l.id DESC LIMIT 200',
+    $rows = all('SELECT l.*, h.player FROM hack_log l LEFT JOIN hacks h ON h.id = l.hack_id WHERE l.action <> \'cmd\' AND (l.number LIKE ? OR l.verify_code = ? OR l.label LIKE ? OR h.player LIKE ? OR h.license LIKE ?) ORDER BY l.id DESC LIMIT 200',
         [like($q), strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $q)), like($q), like($q), like($q)]); ?>
 <div class="page-head"><div><h1>Suche im internen Protokoll</h1><p class="muted">„<?= e($q) ?>“</p></div><a class="btn" href="<?= e(url('hacks')) ?>">Übersicht</a></div>
 <div class="card"><?php if (!$rows): ?><p><strong>Kein Treffer.</strong> Ist das die Nummer eines vorhandenen Dokuments, wurde es ganz normal ausgestellt.</p><?php else: $logTable($rows, true); endif; ?></div>
@@ -118,7 +124,7 @@ if ($hack):
     </div>
     <div class="card"><h2>Was geht im System?</h2>
         <?= $box('read', 'Umsehen: Akten, Dokumente und Personal lesen') . $box('confidential', 'Auch vertrauliche Einträge', 'sonst erscheinen sie zusätzlich verschlüsselt') . $box('create', 'Dokumente und Akteneinträge anlegen') . $box('delete', 'Dokumente und Akteneinträge löschen', 'Du kannst alles aus dem Protokoll wiederherstellen.')
-            . $box('print', 'Angelegte Dokumente gibt es gleich als Ausdruck') . $box('traces', 'Spuren für die IT-Forensik', 'Die Justiz sieht sie unter „IT-Forensik“ und gibt sie an die Polizei weiter.') . $box('wipe', 'Spuren lassen sich verwischen und verschleiern', 'jeweils mit einer eigenen Aufgabe; ohne Fehler unsichtbar') ?>
+            . $box('print', 'Angelegte Dokumente gibt es gleich als Ausdruck') . $box('traces', 'Spuren für die IT-Forensik', 'Die Justiz sieht sie unter „IT-Forensik“ und gibt sie an die Polizei weiter.') . $box('wipe', 'Spuren lassen sich verwischen und verschleiern', 'der Spieler berechnet dafür Prüfwerte; ohne Fehler unsichtbar') ?>
         <h3>Angreifbare Behörden</h3>
         <?php foreach (factions() as $f): if (($f['kind'] ?? '') === 'law') { continue; } ?><p><label class="choice"><input type="checkbox" name="f[<?= (int) $f['id'] ?>]" value="1"<?= checked(!in_array((int) $f['id'], $c['blocked_factions'], true)) ?>> <?= e($f['name']) ?></label></p><?php endforeach; ?>
         <details><summary>Dokumentarten (<?= count(array_diff_key($types, array_flip($c['blocked_types']))) ?> von <?= count($types) ?> frei)</summary><p class="hint">Nur angehakte Arten lassen sich anlegen und löschen.</p><div class="hack-types"><?php foreach ($types as $k => $t): ?><label class="choice"><input type="checkbox" name="t[<?= e($k) ?>]" value="1"<?= checked(!in_array((string) $k, $c['blocked_types'], true)) ?>> <?= e($t['title']) ?></label><?php endforeach; ?></div></details>
@@ -145,8 +151,9 @@ if ($hack):
 <?php if ($edit): ?><form method="post" onsubmit="return confirm('Hacking-PC entfernen?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete_site"><input type="hidden" name="id" value="<?= (int) $edit['id'] ?>"><button class="btn small danger">Hacking-PC entfernen</button></form><?php endif; ?>
 <div class="card"><h2>So läuft es im Spiel</h2><ol class="small forgery-steps">
     <li>Gegenstände und (falls verlangt) ein echter Dienstausweis im Inventar, dann den Rechner benutzen.</li>
-    <li>Vier Stufen: Firewall, Zugangscode, Speicherabbild, Zertifikatskette. Zeit und Fehler treiben die Rückverfolgung, bei 100 % ist Schluss und die Polizei kennt den Anschluss.</li>
-    <li>Im System zählt jeder Schritt: umsehen, anlegen, löschen, eigene Spuren verwischen.</li>
+    <li>Am Terminal arbeitet er mit Befehlen wie nmap, curl, crack, ssh und schreibt eigene Skripte. Alles ist simuliert, dein Server führt davon nichts aus.</li>
+    <li>Vier Stufen: Firewall, Zugangscode, Speicherabbild, Hauptschlüssel. Zeit und Fehler treiben die Rückverfolgung, bei 100 % ist Schluss und die Polizei kennt den Anschluss.</li>
+    <li>Im System liest, schreibt und löscht er mit SQL-Befehlen und verwischt eigene Spuren. Jeder Schritt zählt.</li>
     <li>Die Justiz findet übrige Spuren unter „IT-Forensik“ und gibt sie an die Polizei weiter.</li>
 </ol></div>
 </section>

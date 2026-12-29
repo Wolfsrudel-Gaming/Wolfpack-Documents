@@ -211,7 +211,7 @@ An geheimen Hacking-PCs können Kriminelle ins Behördennetz einbrechen und echt
 - **Hürden:**
   1. `hack_usb` und `hack_decoder` im Inventar. Beide sind nach der Einwahl weg; ein abgelehnter Versuch kostet nichts.
   2. Ein echter, gültiger Dienstausweis der Behörde als `sams_document`-Item. Fälschungen und stornierte Ausweise öffnen nichts.
-  3. Vier Aufgaben im Terminal. Jede Lösung prüft das Websystem, der Client kennt sie nie.
+  3. Vier Sicherheitsstufen im Terminal: eine simulierte Kommandozeile mit Befehlen und eigenen Skripten. Jede Eingabe prüft das Websystem, der Client kennt die Lösung nie.
   4. Rückverfolgung: läuft mit der Zeit und springt bei jedem Fehler. Bei 100 % ist die Verbindung weg.
   5. Abklingzeit je Person, Sperre für alle nach einem Einbruch, auf Wunsch Mindestzahl an Polizei im Dienst.
 - **Am Rechner bleiben:** Wer sich mehr als 4 Meter entfernt oder bewusstlos wird, verliert die Verbindung.

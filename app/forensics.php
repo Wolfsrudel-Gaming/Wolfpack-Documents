@@ -121,46 +121,22 @@ function hack_decoy(array $h, array $t): string
     }
 }
 
-/** Aufgabe zu einer Spur beginnen. $mode: wipe (verwischen, Speicherabbild) oder mask (verschleiern, Zertifikatskette). */
-function hack_wipe_start(array $h, int $traceId, string $mode): array
+/** Ergebnis an einer Spur festhalten. $mode: wipe (verwischen) oder mask (verschleiern); geprüft hat die Konsole. Gibt [Sitzung, Meldung] zurück. */
+function hack_trace_edit(array $h, array $t, string $mode, bool $ok): array
 {
-    $t = one('SELECT * FROM hack_traces WHERE id = ? AND hack_id = ?', [$traceId, $h['id']]);
-    if ($h['status'] !== 'access' || hack_settings()['wipe'] !== 1 || !$t || $t['fixed'] || $t['state'] !== 'clear' || !in_array($mode, ['wipe', 'mask'], true)) {
-        return $h;
-    }
-    return hack_save($h, ['state' => json_encode(['trace' => $traceId, 'mode' => $mode] + hack_wipe_puzzle($h, $mode))]) ?? hack_by_id((int) $h['id']);
-}
-
-function hack_wipe_puzzle(array $h, string $mode): array
-{
-    $l = HACK_LEVELS[$h['level']];
-    return $mode === 'wipe' ? hack_puzzle_matrix($l['size'] - 1, $l['spare_buffer']) : hack_puzzle_chain($l['nodes'] - 2, 3, $l['spare']);
-}
-
-/** Lösung prüfen. Gibt [Sitzung, Meldung, gelungen] zurück. */
-function hack_wipe_answer(array $h, string $answer): array
-{
-    $s = json_decode((string) $h['state'], true) ?: [];
-    $t = isset($s['trace']) ? one('SELECT * FROM hack_traces WHERE id = ? AND hack_id = ?', [$s['trace'], $h['id']]) : null;
-    if ($h['status'] !== 'access' || !$t) {
-        return [$h, '', false];
-    }
-    $moves = array_map('intval', array_filter(explode(',', $answer), fn($x) => preg_match('/^\d{1,3}$/', $x)));
-    $ok = $s['mode'] === 'wipe' ? hack_matrix_solved($s, $moves) : hack_chain_solved($s, $moves);
-    $next = $ok ? null : ['trace' => $s['trace'], 'mode' => $s['mode']] + hack_wipe_puzzle($h, $s['mode']);
-    $n = hack_save($h, ['state' => $next ? json_encode($next) : null, 'trace' => min(100, (float) $h['trace'] + ($ok ? 2 : HACK_LEVELS[$h['level']]['miss'] / 2)), 'mistakes' => (int) $h['mistakes'] + ($ok ? 0 : 1)]);
+    $n = hack_save($h, ['trace' => min(100, (float) $h['trace'] + ($ok ? 2 : HACK_LEVELS[$h['level']]['miss'] / 2)), 'mistakes' => (int) $h['mistakes'] + ($ok ? 0 : 1)]);
     if (!$n) {
-        return [hack_by_id((int) $h['id']), '', false];
+        return [hack_by_id((int) $h['id']), 'Die Leitung hat geruckelt. Bitte noch einmal.'];
     }
-    if ($ok) {
-        $shown = $s['mode'] === 'mask' ? hack_decoy($h, $t) : '';
-        update('hack_traces', (int) $t['id'], ['state' => $s['mode'] === 'mask' ? 'masked' : 'wiped', 'shown' => mb_substr($shown, 0, 190)]);
-        hack_log((int) $h['id'], $s['mode'], ['faction_id' => $h['faction_id'], 'label' => $t['label'], 'details' => ($shown !== '' ? 'Falsche Fährte: ' . $shown . "\n" : '') . ((int) $t['fails'] ? 'Unsauber (' . (int) $t['fails'] . ' Fehler): in der IT-Forensik erkennbar' : 'Sauber: in der IT-Forensik nicht erkennbar')]);
-        return [hack_tick($n), (int) $t['fails'] ? 'Erledigt, aber unsauber: Die Prüfsumme stimmt nicht mehr.' : 'Sauber. Davon ist nichts mehr zu sehen.', true];
+    if (!$ok) {
+        update('hack_traces', (int) $t['id'], ['fails' => (int) $t['fails'] + 1]);
+        hack_log((int) $h['id'], 'miss', ['faction_id' => $h['faction_id'], 'label' => $mode === 'wipe' ? 'Spur verwischen' : 'Spur verschleiern', 'details' => $t['label']]);
+        return [$n, 'Falsch. Das Protokoll hat den Versuch bemerkt und die Kette mit neuem K berechnet (audit.conf).'];
     }
-    update('hack_traces', (int) $t['id'], ['fails' => (int) $t['fails'] + 1]);
-    hack_log((int) $h['id'], 'miss', ['faction_id' => $h['faction_id'], 'label' => $s['mode'] === 'wipe' ? 'Spur verwischen' : 'Spur verschleiern', 'details' => $t['label']]);
-    return [hack_tick($n), 'Fehlgeschlagen. Das Protokoll hat den Versuch bemerkt.', false];
+    $shown = $mode === 'mask' ? hack_decoy($h, $t) : '';
+    update('hack_traces', (int) $t['id'], ['state' => $mode === 'mask' ? 'masked' : 'wiped', 'shown' => mb_substr($shown, 0, 190)]);
+    hack_log((int) $h['id'], $mode, ['faction_id' => $h['faction_id'], 'label' => $t['label'], 'details' => ($shown !== '' ? 'Falsche Fährte: ' . $shown . "\n" : '') . ((int) $t['fails'] ? 'Unsauber (' . (int) $t['fails'] . ' Fehler): in der IT-Forensik erkennbar' : 'Sauber: in der IT-Forensik nicht erkennbar')]);
+    return [$n, (int) $t['fails'] ? 'Erledigt, aber unsauber: Der frühere Versuch bleibt zu sehen.' : 'Sauber. Davon ist nichts mehr zu sehen.'];
 }
 
 // ------------------------------------------------------------------ Vorfall
