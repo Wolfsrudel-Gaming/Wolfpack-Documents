@@ -32,6 +32,7 @@ const FACTION_MODULES = [
     'breathing' => 'Atemschutz-Nachweise (Eignung, Belastungsübung, Einsätze)',
     'flightlog' => 'Flugbuch und Luftfahrzeuge (Flugstunden, Wartung, Windeneinsätze)',
     'fitness' => 'Tauglichkeit der Mitarbeitenden (ärztliche Einsatztauglichkeit, Fristen)',
+    'forensics' => 'IT-Forensik: Spuren von Einbrüchen ins Behördennetz (nur wenn Systemeinbrüche eingeschaltet sind)',
 ];
 
 const FACTION_KINDS = [
@@ -43,13 +44,13 @@ const FACTION_KINDS = [
     ],
     'police' => [
         'label' => 'Polizei', 'logo' => 'assets/img/kinds/police.svg', 'color' => '#1d3a6e',
-        'modules' => ['records', 'billing', 'wanted', 'requests', 'evidence', 'vehicles', 'custody', 'licenses', 'joint'],
+        'modules' => ['records', 'billing', 'wanted', 'requests', 'evidence', 'vehicles', 'custody', 'licenses', 'joint', 'forensics'],
         'terms' => ['record' => 'Personenakte', 'records' => 'Personenakten', 'person' => 'Person', 'persons' => 'Personen',
             'case' => 'Vorgang', 'cases' => 'Vorgänge', 'billing' => 'Bußgelder', 'catalog' => 'Bußgeld- und Strafkatalog', 'staff' => 'Personal'],
     ],
     'justice' => [
         'label' => 'Justiz', 'logo' => 'assets/img/kinds/justice.svg', 'color' => '#5b3a1e',
-        'modules' => ['records', 'billing', 'wanted', 'requests', 'court'],
+        'modules' => ['records', 'billing', 'wanted', 'requests', 'court', 'forensics'],
         'terms' => ['record' => 'Personenakte', 'records' => 'Personenakten', 'person' => 'Beteiligte/r', 'persons' => 'Beteiligte',
             'case' => 'Verfahren', 'cases' => 'Verfahren', 'billing' => 'Kostenrechnungen', 'catalog' => 'Kostenverzeichnis', 'staff' => 'Personal'],
     ],
@@ -201,10 +202,10 @@ function faction_tier_permissions(string $tier): array
 {
     $trainee = ['patients.view', 'documents.view', 'duty.clock', 'duty.view', 'roster.view', 'roster.signup', 'training.view', 'wiki.view',
         'board.view', 'messages.use', 'stock.view', 'wanted.view', 'requests.view', 'evidence.view', 'vehicles.view', 'custody.view', 'court.view',
-        'licenses.view', 'objects.view', 'joint.view', 'equipment.view', 'breathing.view', 'flightlog.view', 'fitness.view'];
+        'licenses.view', 'objects.view', 'joint.view', 'equipment.view', 'breathing.view', 'flightlog.view', 'fitness.view', 'forensics.view'];
     $staff = array_merge($trainee, ['patients.edit', 'entries.create', 'attachments.upload', 'cases.manage', 'documents.revoke.own', 'documents.print',
         'documents.share', 'stock.dispense', 'wanted.manage', 'requests.manage', 'evidence.manage', 'vehicles.manage', 'custody.manage', 'court.manage',
-        'licenses.manage', 'objects.manage', 'joint.write', 'equipment.manage', 'breathing.manage', 'flightlog.manage']);
+        'licenses.manage', 'objects.manage', 'joint.write', 'equipment.manage', 'breathing.manage', 'flightlog.manage', 'forensics.manage']);
     $senior = array_merge($staff, ['entries.confidential', 'documents.approve', 'documents.addendum', 'users.view', 'personnel.view', 'patients.archive']);
     $lead = array_merge($senior, ['entries.edit_all', 'entries.all_departments', 'documents.revoke.all', 'documents.drafts_all', 'patients.merge',
         'users.create', 'users.edit', 'fitness.manage', 'users.password_reset', 'users.deactivate', 'users.sessions', 'personnel.edit', 'duty.manage', 'roster.manage',
@@ -302,7 +303,7 @@ function permission_module(string $perm): ?string
         'invoices.' => 'billing', 'prices.' => 'billing', 'stock.' => 'stock', 'btm.' => 'stock',
         'wanted.' => 'wanted', 'portal.' => 'portal', 'requests.' => 'requests', 'evidence.' => 'evidence', 'vehicles.' => 'vehicles',
         'custody.' => 'custody', 'court.' => 'court', 'licenses.' => 'licenses', 'objects.' => 'objects', 'joint.' => 'joint',
-        'equipment.' => 'equipment', 'breathing.' => 'breathing', 'flightlog.' => 'flightlog', 'fitness.' => 'fitness',
+        'equipment.' => 'equipment', 'breathing.' => 'breathing', 'flightlog.' => 'flightlog', 'fitness.' => 'fitness', 'forensics.' => 'forensics',
     ];
     foreach ($map as $prefix => $module) {
         if (str_starts_with($perm, $prefix)) {

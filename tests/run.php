@@ -4,7 +4,7 @@
  * auf einem eigenen Port und spielt die Abläufe aus tests/cases/*.php durch.
  *
  *   php tests/run.php            alle Tests
- *   php tests/run.php documents  nur Tests, deren Dateiname „documents“ enthält
+ *   php tests/run.php documents  nur Tests, deren Dateiname „documents“ enthält (mehrere mit Komma: factions,hacks)
  *
  * Die echte .env und Datenbank werden nicht angefasst.
  */
@@ -46,11 +46,11 @@ for ($i = 0; $i < 50 && !@file_get_contents(TEST_BASE . '/health.php'); $i++) {
     usleep(100000);
 }
 
-$filter = $argv[1] ?? '';
+$filter = array_filter(explode(',', $argv[1] ?? ''));
 $started = microtime(true);
 foreach (glob(__DIR__ . '/cases/*.php') as $file) {
     $name = basename($file, '.php');
-    if ($filter !== '' && !str_contains($name, $filter)) {
+    if ($filter && !array_filter($filter, fn($f) => str_contains($name, $f))) {
         continue;
     }
     $GLOBALS['test_current'] = $name;

@@ -12,8 +12,8 @@ Es gibt zwei Wege. Beide nutzen **dieselben Aufrufe** mit denselben Feldern.
 
 - Medizinische Inhalte gehen nie hinaus. Akten und Dokumente des Rettungsdienstes sind für alle lesenden Aufrufe gesperrt.
 - Ereignisse aus Rettungsdienst und Kanzleien enthalten keine Personendaten (Schweigepflicht, Mandatsgeheimnis).
-- Schreiben ist erlaubt, wenn Recht und Fraktion freigegeben sind: Akteneintrag, Benachrichtigung, Anfrage, Fahndung, Fälschung.
-- Jede Änderung steht im Zugriffsprotokoll mit dem Namen der Schnittstelle bzw. des Spielers. Ausnahme: Fälschungen stehen nur unter *Administration → Fälschungen*, denn im Zugriffsprotokoll läse die Polizei mit.
+- Schreiben ist erlaubt, wenn Recht und Fraktion freigegeben sind: Akteneintrag, Benachrichtigung, Anfrage, Fahndung, Fälschung, Systemeinbruch.
+- Jede Änderung steht im Zugriffsprotokoll mit dem Namen der Schnittstelle bzw. des Spielers. Ausnahme: Fälschungen stehen nur unter *Administration → Fälschungen*, denn im Zugriffsprotokoll läse die Polizei mit. Aus demselben Grund stehen Systemeinbrüche nur unter *Administration → Systemeinbrüche*.
 
 ---
 
@@ -51,6 +51,11 @@ end)
 | `CreateForgery(source, data)` | `forgery_create`, das Blatt landet im Inventar (Abschnitt 6) |
 | `OpenForgery(source, opts)` | `forgery_session`, der Fälscherrechner öffnet sich beim Spieler (Abschnitt 6) |
 | `ForgeryAlert(where, street)` | anonymer Hinweis an die Polizei |
+| `GetHackOptions(filter)` | `hack_options` |
+| `OpenHack(source, opts)` | `hack_session`, das Terminal öffnet sich beim Spieler (Abschnitt 8) |
+| `InjectDocument(source, data)` / `DeleteDocument(source, { number })` | `hack_document` / `hack_delete` |
+| `InjectRecordEntry(source, data)` / `DeleteRecordEntry(source, entryId)` | `hack_entry` / `hack_delete` |
+| `HackAlert(where, street, traced)` | Einsatz wie bei einem entdeckten Angriff |
 | `MedicDeath`, `MedicTreatment`, `MedicMedication`, `MedicVitals` | Medic-Skripte (Abschnitt 7) |
 
 **Ereignisse im Spiel.** `sams_tablet` fragt alle 10 Sekunden neue Ereignisse ab und gibt sie als Server-Events weiter. Einstellbar sind `Config.EventRelay` und `Config.EventRelayInterval`.
@@ -135,6 +140,12 @@ Wird `faction` weggelassen, gilt:
 | `forgery_create` | `forgeries.write` | `type, issuer, person oder holder, fields, faction?, quality?, originals?, license?, player?` | `id, number, verify_code, quality, level, url, item, metadata` |
 | `forgery_session` | `forgeries.write` | `types[]`, `type` oder `level`; dazu `quality?, originals?, license?, player?` | `session, url, origin, types[]` |
 | `forgery_result` | `forgeries.write` | `session` | `done, expired` oder wie `forgery_create` |
+| `hack_options` | `hacks.read` | `type?` | `enabled, level, items[], badge, create, delete, factions[] {…, entry_types[]}, types[] {type, title, factions}`; mit `type` auch `needs, fields[]` |
+| `hack_session` | `hacks.write` | `faction?, level?, check?, originals?, street?, traces?, license?, player?` | `id, session, url, origin` |
+| `hack_result` | `hacks.write` | `session` | `open, status, stage, trace, alarm`; nach dem Ende auch `documents[], entries[], deleted[], prints[]` |
+| `hack_document` | `hacks.write` | `type, faction?, person?, holder?, fields, issuer?, date?, traces?, license?, player?` | `id, number, verify_code, verify_url, issuer, issued_at, record_id, url, item, metadata` |
+| `hack_entry` | `hacks.write` | `faction, person, title, content, entry_type?, issuer?, date?, traces?, license?, player?` | `entry_id, record_id` |
+| `hack_delete` | `hacks.write` | `number`, `verify_code` oder `entry_id`; dazu `traces?, license?, player?` | `number` bzw. `entry_id` |
 | `events` | `events.read` | `since` (-1 = aktuelle Position), `limit?` | `last_id, events[]` |
 
 Hinweise zu einzelnen Aufrufen:
@@ -162,6 +173,8 @@ Hinweise zu einzelnen Aufrufen:
 | `request.created` / `request.answered` | `id, subject, status, urgent, reference, from, to` |
 | `bill.paid` | `document_id, number, type, amount, citizen_id, faction` |
 | `forgery.created` | `id, type, title, level, quality, number, verify_code, faction_id, license, player, source (workshop/script)` – nur mit dem Recht `forgeries.read` |
+| `hack.alarm` | wie `hack.finished` plus `level` (1 = bemerkt, 2 = Anschluss ermittelt) und `street` – nur mit dem Recht `hacks.read` |
+| `hack.finished` | `id, status, faction_id, stage, trace, alarm, changes, site_id, license, player, source (pc/script)` – nur mit dem Recht `hacks.read` |
 | `integration.test` | Testereignis aus der Adminseite |
 
 `citizen_id` und `person` fehlen bei Rettungsdienst und Kanzleien.
@@ -293,3 +306,72 @@ exports.sams_tablet:MedicTreatment(medic, patient, { title = 'Schussverletzung v
 exports.sams_tablet:MedicMedication(medic, patient, 'morphine')  -- bucht Bestand und BtM-Buch über den Item-Namen
 exports.sams_tablet:MedicVitals(medic, patient, { heart_rate = 92, systolic = 120, diastolic = 80, spo2 = 97, blood_sugar = 100 })
 ```
+
+---
+
+## 8. Systemeinbruch aus einem Crime-Skript
+
+Eine Fälschung (Abschnitt 6) fällt bei der Echtheitsprüfung auf. Ein Systemeinbruch nicht: Das Dokument liegt **wirklich** im System, mit gültiger Nummer und gültigem Prüfcode. Voraussetzung: *Administration → Systemeinbrüche → „Systemeinbrüche im Spiel erlauben“*.
+
+Diese Regeln aus dem Websystem gelten auch hier:
+
+- Gesperrte Behörden und Dokumentarten bleiben gesperrt. „Anlegen“ und „Löschen“ müssen erlaubt sein.
+- Jeder Aufruf steht mit Spieler und Schnittstelle im internen Protokoll. Dort lässt er sich rückgängig machen.
+- Das Zugriffsprotokoll der Behörde, die Glocke und Discord bekommen nichts mit.
+- Akteninhalte gibt die Schnittstelle nie heraus. Umsehen kann sich nur, wer am Terminal sitzt.
+
+`license` und `player` immer mitgeben (die Exports tun das selbst), sonst steht im Protokoll kein Spieler.
+
+### Weg A: Terminal öffnen
+
+Der Spieler löst die vier Sicherheitsstufen und hat danach selbst Zugriff.
+
+```lua
+exports.sams_tablet:OpenHack(source, { faction = 'lspd', level = 'extreme', street = 'Grove Street' })
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `faction` | nur diese Behörde; ohne Angabe wählt der Spieler |
+| `level` | `hard`, `veryhard` oder `extreme`; ohne Angabe die Einstellung aus dem Websystem |
+| `check` | `true`: Abklingzeiten, Polizei im Dienst und echter Dienstausweis wie am Hacking-PC |
+| `street` | Bereich für Alarm und Spuren |
+| `traces` | `false`: keine Spuren für die IT-Forensik |
+
+Entfernt sich der Spieler mehr als 4 Meter oder wird er bewusstlos, reißt die Verbindung ab.
+
+### Weg B: direkt anlegen und löschen
+
+Für Skripte mit eigenem Minispiel. Den Erfolg immer auf dem Server prüfen, nie einem Wert vom Client glauben.
+
+```lua
+local res = exports.sams_tablet:InjectDocument(source, {
+    type    = 'schreiben',
+    faction = 'lspd',
+    person  = { first_name = 'Vito', last_name = 'Moretti', dob = '1985-02-03', citizen_id = 'ABC123' },
+    issuer  = '4471',                 -- Dienstnummer, Name, Benutzername oder Konto-ID; ohne Angabe zufällig
+    date    = '2026-12-20',           -- rückdatieren, höchstens so weit wie im Websystem erlaubt
+    fields  = { subject = 'Einstellung des Verfahrens', body = 'Das Verfahren wurde eingestellt.' },
+})
+print(res.ok and (res.number .. ' / ' .. res.verify_code) or res.error)
+
+local e = exports.sams_tablet:InjectRecordEntry(source, { faction = 'lspd', person = { citizen_id = 'ABC123' }, title = 'Alibi bestätigt', content = '…' })
+exports.sams_tablet:DeleteRecordEntry(source, e.entry_id)
+exports.sams_tablet:DeleteDocument(source, { number = res.number })
+```
+
+- `person` findet eine Akte über `citizen_id`, sonst über Name und Geburtsdatum. Fehlt sie, entsteht eine neue Akte. `person = { record_id = … }` geht auch.
+- `holder` (Dienstausweis, Dienstmarke): `name, rank_name, departments, badge_number`.
+- Pflichtfelder liefert `GetHackOptions('<type>')`.
+- Ein Akteneintrag hat keine eigene Nummer. Prüfen lässt sich nur ein Dokument.
+- `give = false`: kein Ausdruck ins Inventar.
+
+### Ereignisse
+
+```lua
+AddEventHandler('sams:hackAlert', function(source, coords, street, level) end)  -- 1 = Angriff bemerkt, 2 = Anschluss ermittelt
+AddEventHandler('sams:hackDone', function(source, info) end)                    -- info.status: done, traced, aborted, expired; dazu documents, entries, deleted
+exports.sams_tablet:HackAlert(source, 'Grove Street')                           -- Einsatz selbst auslösen
+```
+
+Von außen (HTTP) laufen dieselben Aufrufe `hack_*` mit den Rechten `hacks.read` und `hacks.write`. **Diese Rechte nur dem Crime-Skript geben.** Wer den Schlüssel hat, kann echte Dokumente anlegen und löschen.

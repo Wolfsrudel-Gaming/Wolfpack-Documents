@@ -28,7 +28,7 @@ Bringt **Wolfpack Documents** (Dokumenten- und Aktensystem) ins Spiel:
    Wichtig: `set`, **nicht** `setr` – sonst könnten Spieler den Schlüssel auslesen.
 3. Items aus [`install/ox_inventory_items.lua`](install/ox_inventory_items.lua) in `ox_inventory/data/items.lua` einfügen und alle Bilder aus `install/images/` nach `ox_inventory/web/images/` kopieren. Enthalten sind:
    - **A – Pflicht:** `sams_tablet`, `sams_document`
-   - **B – Fälscherwerkstatt:** `forgery_paper`, `forgery_ink`, `forgery_card`, `forgery_foil` (nur nötig, wenn Fälschungen eingeschaltet sind)
+   - **B – Fälscherwerkstatt:** `forgery_paper`, `forgery_ink`, `forgery_card`, `forgery_foil` (nur nötig, wenn Fälschungen eingeschaltet sind); `hack_usb`, `hack_decoder` (nur nötig, wenn Systemeinbrüche eingeschaltet sind)
    - **C – Medikamente (optional):** 14 Items passend zum Grundbestand (`sams_ibuprofen600`, `sams_morphin`, `sams_bandage` …). Im Websystem unter *Medikamente & BtM* mit „Standard-Items eintragen“ zuordnen, dann gibt die Apotheke sie bei Rezepten aus. Beim Benutzen spielt eine Animation, das Item wird verbraucht und das Client-Ereignis `sams:medicationTaken(itemName, label)` ausgelöst – die Wirkung regelt euer Medizin-Script.
 4. Bilder aus `install/images/` nach `ox_inventory/web/images/` kopieren.
 5. Tablet an Mitarbeitende ausgeben, z. B. per Admin-Befehl von ox_inventory: `/giveitem <id> sams_tablet 1`.
@@ -153,6 +153,7 @@ Einschalten: *Einstellungen → Spielserver → „Pug Development anbinden“* 
 | Pug-Resource | Was passiert |
 |---|---|
 | `pug-prison` | Haftantritt, Entlassung und Ausbruch stehen im Haftbuch und in der Akte der gewählten Polizeibehörde. Bei Ausbruch wird eine Fahndung ausgeschrieben, beim nächsten Haftantritt wird sie geschlossen. |
+| `pug-mdt` | Ein Systemeinbruch erscheint als Einsatz: erst ungefähr, nach vollständiger Rückverfolgung genau am Hacking-PC (`Config.PugDispatchHack`). |
 | `pug-mdt` | Der Alarm einer Fälscherwerkstatt erscheint als Einsatz. Die Position ist absichtlich ungenau (`Config.PugDispatch.radius`). |
 | `pug-mdt` | `/akte` zeigt Polizei und Justiz zusätzlich Bewährung und Führerscheinpunkte. |
 | `pug-doj` | `/akte` zeigt einen offenen Haft- oder Durchsuchungsbefehl. |
@@ -201,6 +202,33 @@ AddEventHandler('sams:forgeryCreated', function(source, info) end)
 ```
 
 Alle Felder und Beispiele: [`docs/API.md`](../../docs/API.md), Abschnitt 6.
+
+## Hacking-PC (optional)
+
+An geheimen Hacking-PCs können Kriminelle ins Behördennetz einbrechen und echte Dokumente und Akteneinträge anlegen oder löschen. Einschalten und einstellen nur im Websystem unter *Administration → Systemeinbrüche* (Hauptadministrator, Vorgabe: aus).
+
+- **Orte** legst du wie bei den Fälscherwerkstätten an, am einfachsten im Spiel mit „Aktuelle Position übernehmen“. Es gibt keine Kartenmarkierung.
+- **Hürden:**
+  1. `hack_usb` und `hack_decoder` im Inventar. Beide sind nach der Einwahl weg; ein abgelehnter Versuch kostet nichts.
+  2. Ein echter, gültiger Dienstausweis der Behörde als `sams_document`-Item. Fälschungen und stornierte Ausweise öffnen nichts.
+  3. Vier Aufgaben im Terminal. Jede Lösung prüft das Websystem, der Client kennt sie nie.
+  4. Rückverfolgung: läuft mit der Zeit und springt bei jedem Fehler. Bei 100 % ist die Verbindung weg.
+  5. Abklingzeit je Person, Sperre für alle nach einem Einbruch, auf Wunsch Mindestzahl an Polizei im Dienst.
+- **Am Rechner bleiben:** Wer sich mehr als 4 Meter entfernt oder bewusstlos wird, verliert die Verbindung.
+- **Danach** landen die Ausdrucke der angelegten Dokumente im Inventar (abschaltbar, nicht nach einer Rückverfolgung).
+- **Dispatch:** Server-Event `sams:hackAlert(src, coords, street, level)` mit `level` 1 (Angriff bemerkt) oder 2 (Anschluss ermittelt). Mit Pug MDT entsteht der Einsatz von selbst.
+
+Die Items (mit Bildern) liegen in [`install/ox_inventory_items.lua`](install/ox_inventory_items.lua), Abschnitt B.
+
+**Eigenes Crime-Skript andocken:**
+
+```lua
+exports.sams_tablet:OpenHack(source, { faction = 'lspd', level = 'extreme' })   -- Terminal öffnen, ohne Hacking-PC und Gegenstände
+exports.sams_tablet:InjectDocument(source, { type = 'schreiben', faction = 'lspd', fields = { … } })
+AddEventHandler('sams:hackDone', function(source, info) end)
+```
+
+Alle Felder und Beispiele: [`docs/API.md`](../../docs/API.md), Abschnitt 8.
 
 ## Dienstausweis als Karte
 

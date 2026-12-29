@@ -255,6 +255,7 @@ ob_start(); ?>
     <div>
         <h1><?= e($type['title'] ?? $doc['type']) ?> <?= doc_status_badge($doc) ?> <?= pay_status_badge($doc) ?></h1>
         <p class="muted mono"><?= e($doc['number']) ?> · Prüfcode <?= e($doc['verify_code']) ?> · ausgestellt <?= e(fmt_datetime($doc['issued_at'])) ?> von <?= e(user_display($doc['issuer_snapshot'])) ?></p>
+        <?php if (!empty($me['is_superadmin']) && ($origin = hack_origin('document', $id))): ?><p><a class="badge red" href="<?= e(url('hacks', array_filter(['id' => $origin['hack_id']]))) ?>">Eingeschleust über einen Systemeinbruch</a> <span class="small muted">nur für dich sichtbar</span></p><?php endif; ?>
     </div>
     <div class="btn-row">
         <?php if (can('documents.print') && $doc['status'] !== 'revoked'): ?><a class="btn primary" href="#print"><?= icon('print') ?>Im Spiel drucken</a><?php endif; ?>

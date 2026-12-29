@@ -11,6 +11,7 @@ $navGroups = [
         'messages'     => ['Nachrichten', 'messages.use', 'external'],
         'patients'     => [term('records'), 'patients.view', 'patients'],
         'wanted'       => ['Fahndung', 'wanted.view|wanted.manage', 'search'],
+        'forensics'    => ['IT-Forensik', forensics_visible() ? 'forensics.view|forensics.manage' : 'factions.none', 'server'],
         'requests'     => ['Behördenanfragen', 'requests.view|requests.manage', 'external'],
         'custody'      => ['Haftbuch', 'custody.view|custody.manage', 'shield'],
         'evidence'     => ['Asservaten', 'evidence.view|evidence.manage', 'folder'],
@@ -55,6 +56,7 @@ $navGroups = [
         'factions' => ['Fraktionen', !empty($user['is_superadmin']) ? '' : 'factions.none', 'users'],
         'servers' => ['Spielserver', !empty($user['is_superadmin']) ? '' : 'factions.none', 'server'],
         'forgery' => ['Fälschungen', !empty($user['is_superadmin']) ? '' : 'factions.none', 'warn'],
+        'hacks' => ['Systemeinbrüche', !empty($user['is_superadmin']) ? '' : 'factions.none', 'warn'],
         'integrations' => ['Schnittstellen', !empty($user['is_superadmin']) ? '' : 'factions.none', 'link'],
     ],
 ];

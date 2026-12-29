@@ -1,0 +1,48 @@
+/* Terminal am Hacking-PC (public/hack.php) */
+:root { --bg: #070b10; --panel: #0d141c; --line: #1e2c3a; --ink: #cfe3f2; --dim: #7f97aa; --cy: #63c7ff; --ok: #54d38a; --warn: #f2b13c; --bad: #ff6a5c; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; display: flex; flex-direction: column; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a:not(.hk-paper *) { color: var(--cy); }
+code:not(.hk-paper *) { color: var(--cy); }
+form { margin: 0; }
+.hk-top { display: flex; align-items: center; gap: 1.2rem; padding: .6rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+.hk-top > b { color: var(--cy); } .hk-top > span { color: var(--dim); } .hk-top form { margin-left: auto; }
+.hk-trace { flex: 1; display: flex; align-items: center; gap: .7rem; max-width: 34rem; } .hk-trace span { color: var(--dim); font-size: .85em; }
+.hk-trace i { flex: 1; height: 10px; background: #14202b; border: 1px solid var(--line); overflow: hidden; } .hk-trace em { display: block; height: 100%; background: var(--ok); transition: width .25s linear; }
+.hk-trace em.warm { background: var(--warn); } .hk-trace em.hot { background: var(--bad); } .hk-trace output { width: 3.4rem; text-align: right; }
+.hk-top .hk-clock { color: var(--ink); font-size: 1.25em; font-variant-numeric: tabular-nums; } .hk-top .hk-clock.hot { color: var(--bad); }
+.hk-btn { display: inline-block; background: #14202b; border: 1px solid #33495c; color: var(--ink); padding: .35rem .8rem; cursor: pointer; text-decoration: none; }
+.hk-btn:hover, .hk-btn:focus-visible { border-color: var(--cy); } .hk-btn.go { background: #0f4a6b; border-color: #2b87b8; } .hk-btn.danger { border-color: #7c332c; color: #ffb3ab; } .hk-btn[disabled] { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--cy); outline-offset: 1px; }
+.hk-msg { margin: 0; padding: .5rem 1rem; border-bottom: 1px solid var(--line); } .hk-msg.good { background: #0e2a1c; color: #a5efc4; } .hk-msg.bad { background: #2c1210; color: #ffc2bb; }
+.hk-steps { display: flex; border-bottom: 1px solid var(--line); } .hk-steps span { flex: 1; padding: .45rem 1rem; color: var(--dim); border-right: 1px solid var(--line); }
+.hk-steps .on { color: var(--ink); background: #10283a; box-shadow: inset 0 -2px var(--cy); } .hk-steps .done { color: var(--ok); }
+.hk-main { flex: 1; min-width: 0; overflow: auto; padding: 1rem 1.3rem 2rem; } .hk-main.narrow { width: min(760px, 100%); margin: 0 auto; padding-top: 3rem; }
+h1:not(.hk-paper *) { font-size: 1.35rem; margin: 0 0 .5rem; font-weight: 600; } h1 small:not(.hk-paper *) { font-size: .7em; color: var(--dim); font-weight: 400; margin-left: .6rem; } h2:not(.hk-paper *) { font-size: 1rem; margin: 1.2rem 0 .4rem; color: var(--cy); font-weight: 600; }
+.hk-main p:not(.hk-paper *) { max-width: 62rem; margin: .3rem 0 .9rem; } .hk-hint { color: var(--dim); font-size: .87em; }
+.hk-targets { display: grid; gap: .6rem; margin-top: 1.4rem; } .hk-target { width: 100%; display: flex; justify-content: space-between; padding: .9rem 1.1rem; background: var(--panel); border: 1px solid var(--line); cursor: pointer; text-align: left; } .hk-target:hover, .hk-target:focus-visible { border-color: var(--cy); } .hk-target span { color: var(--cy); }
+.hk-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+.hk-table { width: 100%; border-collapse: collapse; } .hk-table th { text-align: left; color: var(--dim); font-weight: 400; } .hk-table th, .hk-table td { padding: .32rem .6rem .32rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.hk-table .ok td:nth-child(2) { color: var(--ok); } .hk-table .no td:nth-child(2) { color: var(--bad); } .hk-table .done td { color: var(--dim); } .hk-act { white-space: nowrap; text-align: right; } .hk-act form { display: inline-block; margin-left: .4rem; }
+.hk-packets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; } .hk-packets button { display: grid; text-align: left; background: var(--panel); border: 1px solid var(--line); padding: .5rem .7rem; cursor: pointer; } .hk-packets button:hover, .hk-packets button:focus-visible { border-color: var(--cy); background: #10283a; } .hk-packets span { color: var(--dim); font-size: .9em; }
+.hk-split.code { grid-template-columns: auto minmax(0, 1fr); } .hk-code { display: block; width: 12ch; margin-bottom: .7rem; padding: .4rem .6rem; background: var(--panel); border: 1px solid #33495c; font-size: 1.9rem; letter-spacing: .25em; text-transform: uppercase; }
+.hk-guess { font-size: 1.1em; white-space: nowrap; } .hk-table.tries { max-width: 34rem; }
+.hk-dot { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--warn); border-radius: 50%; margin-right: 5px; } .hk-dot.full { background: var(--ok); border-color: var(--ok); }
+.hk-split.matrix { grid-template-columns: minmax(0, 480px) minmax(0, 1fr); } .hk-grid { display: grid; gap: 6px; } .hk-grid button { aspect-ratio: 1.25; background: #10283a; border: 1px solid #2b87b8; font-size: 1.2rem; cursor: pointer; } .hk-grid button:hover:not(:disabled) { background: #17507a; } .hk-grid button:disabled { background: var(--panel); border-color: var(--line); color: #587087; cursor: default; } .matrix + form { margin-top: 1rem; } .hk-grid button.used { color: #22303c; border-style: dashed; }
+.hk-buffer { display: flex; flex-wrap: wrap; gap: 6px; } .hk-buffer i { width: 2.9rem; height: 2.4rem; display: grid; place-items: center; border: 1px solid #33495c; font-style: normal; }
+.hk-goals { list-style: none; padding: 0; margin: 0 0 1rem; } .hk-goals li { padding: .15rem 0; } .hk-goals li.done { color: var(--ok); } .hk-goals li.done::after { content: ' ✓'; }
+.hk-split.chain { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } .chain svg { width: 100%; max-height: calc(100vh - 250px); } .chain line { stroke: #35506a; stroke-width: 1.8; } .chain line.on { stroke: var(--cy); stroke-width: 3; } .chain .head { fill: #6d8ba6; }
+.chain .node { cursor: pointer; outline: none; } .chain circle { fill: #2c1a12; stroke: var(--warn); stroke-width: 2.5; } .chain .ok circle { fill: #0e2a1c; stroke: var(--ok); } .chain .node:hover circle, .chain .node:focus-visible circle { stroke: var(--cy); } .chain text { fill: var(--ink); text-anchor: middle; font-size: 26px; pointer-events: none; } .chain .name { font-size: 17px; fill: var(--dim); }
+.hk-moves { font-size: 2rem; margin: 0 !important; } .hk-moves.hot { color: var(--bad); }
+.hk-shell { flex: 1; min-height: 0; display: flex; } .hk-nav { width: 235px; flex: none; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; overflow: auto; } .hk-nav a { padding: .55rem 1rem; color: var(--ink); text-decoration: none; border-left: 3px solid transparent; } .hk-nav a:hover { background: #10283a; } .hk-nav a.on { border-left-color: var(--cy); background: #10283a; } .hk-nav p { margin: .9rem 1rem 0; }
+.hk-search { display: flex; gap: .5rem; margin-bottom: 1rem; max-width: 40rem; } .hk-search input:not([type=hidden]), .hk-search select { flex: 1; }
+.hk-main input:not(.hk-code):not([type=checkbox]):not([type=radio]), .hk-main select, .hk-main textarea { width: 100%; background: #0a1118; border: 1px solid #33495c; padding: .35rem .5rem; } .hk-main input[type=date], .hk-main input[type=time] { color-scheme: dark; } .hk-main option { background: #0a1118; }
+.hk-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem 1.2rem; margin: 0 0 1rem; } .hk-facts dt { color: var(--dim); font-size: .85em; } .hk-facts dd { margin: 0; }
+.hk-entry { border: 1px solid var(--line); background: var(--panel); padding: .6rem .8rem; margin-bottom: .6rem; } .hk-entry header { display: flex; justify-content: space-between; gap: 1rem; } .hk-entry header span { color: var(--dim); font-size: .87em; } .hk-entry p { margin: .3rem 0 .5rem; }
+.hk-paper { margin-top: 1rem; overflow: auto; } .hk-paper .paper { margin: 0; }
+.hk-form { max-width: 62rem; } .hk-form label { display: block; } .hk-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1rem; } .hk-form .field { margin-bottom: .55rem; } .hk-form .form-heading { font-size: .92rem; font-weight: 400; color: var(--dim); margin: 1rem 0 .3rem; } .hk-form .hint { color: var(--dim); font-size: .85em; }
+.hk-form input[type=checkbox], .hk-form input[type=radio] { width: auto; margin-right: .4rem; } .hk-form table { width: 100%; } .hk-pick { padding: .4rem .7rem; border: 1px solid var(--line); background: var(--panel); }
+.hk-traced h1 { color: var(--bad); } .hk-traced .hk-top { border-bottom-color: var(--bad); }
+@media (max-width: 900px) { .hk-split, .hk-split.matrix, .hk-split.chain, .hk-split.code { grid-template-columns: 1fr; } .hk-shell { flex-direction: column; } .hk-nav { width: auto; border-right: 0; border-bottom: 1px solid var(--line); } }

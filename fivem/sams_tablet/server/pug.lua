@@ -52,6 +52,18 @@ AddEventHandler('sams:forgeryAlert', function(_, coords, street)
     })
 end)
 
+-- Systemeinbruch: level 1 = Angriff bemerkt (ungefähr), 2 = Anschluss ermittelt (genau)
+AddEventHandler('sams:hackAlert', function(_, coords, street, level)
+    if not on('dispatch') or not coords then return end
+    local c = Config.PugDispatchHack or {}
+    local r, a = level == 2 and 0 or (c.radius or 250), math.random() * 2 * math.pi
+    local near = vector3(coords.x + math.cos(a) * r * math.random(), coords.y + math.sin(a) * r * math.random(), coords.z)
+    try('pug-mdt', 'AddDispatchCall', {
+        title = c.title or 'Cyber-Angriff', code = c.code or '10-90', coords = near, jobs = policeJobs(), priority = c.priority or 1,
+        message = (level == 2 and (c.traced or 'Anschluss des Angreifers ermittelt') or (c.message or 'Angriff auf das Behördennetz')) .. (street and street ~= '' and (' – ' .. street) or ''),
+    })
+end)
+
 -- ---------------------------------------------------------------- Haft --
 
 --- Zahl oder Textliste aus dem Haft-Datensatz (Aufbau nicht dokumentiert, daher nur nutzen, was eindeutig ist)

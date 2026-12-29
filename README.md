@@ -264,6 +264,18 @@ In der `.env` steht `API_KEY` (leer = API deaktiviert). Den Schlüssel nur serve
 
 Unter *Administration → Fälschungen* (nur Hauptadministrator, Vorgabe aus) lassen sich geheime **Fälscherwerkstätten** für das Spiel anlegen. Mit Material, einem echten Original als Vorlage, Geschicklichkeitsprüfungen, Arbeitszeit, Abklingzeit und Alarm-Risiko können Kriminelle dort Dokumente nachmachen. Wie schwer das ist, regeln vier **Schwierigkeitsstufen** mit eigenen Hürden: Jede Dokumentart bekommt eine Stufe oder ist nicht fälschbar – ein Brief ist leicht, ein Ausweis am schwersten. Eigene Crime-Skripte legen Fälschungen über die Andockstelle an (`docs/API.md`, Abschnitt 6). Fälschungen stehen nicht in der Dokumentenliste: Ihr Prüfcode existiert nicht, die **Echtheitsprüfung schlägt fehl**. Schlechte Fälschungen haben zusätzlich sichtbare Mängel; echte Dokumente tragen dafür als Sicherheitsmerkmal eine Mikroschrift am unteren Rand. Die Administration sieht alle Fälschungen (Werkstatt, Spieler, Qualität, wie oft der Code geprüft wurde). Details zur Spielseite: `fivem/sams_tablet/README.md`.
 
+### Systemeinbrüche und IT-Forensik (optional)
+
+Unter *Administration → Systemeinbrüche* (nur Hauptadministrator, Vorgabe aus) lassen sich geheime **Hacking-PCs** anlegen. Mit Gegenständen und einem echten Dienstausweis der Behörde wählt sich ein Spieler ins Behördennetz ein und muss vier Sicherheitsstufen überwinden: Firewall, Zugangscode, Speicherabbild, Zertifikatskette. Zeit und Fehler treiben die Rückverfolgung. Ab einer einstellbaren Schwelle bekommt die Polizei einen Hinweis, bei 100 % den Anschluss.
+
+- **Im System** kann er sich für wenige Minuten umsehen sowie Dokumente und Akteneinträge anlegen und löschen. Was er anlegt, ist echt hinterlegt und besteht die Echtheitsprüfung. Nur die Person, unter deren Kennung es läuft, weiß von nichts.
+- **Internes Protokoll:** Jeder Schritt steht mit Spieler und Lizenz auf der Adminseite, sonst nirgends. Dort lässt sich nach Nummer, Prüfcode, Person oder Spieler suchen, Eingeschleustes entfernen und Gelöschtes wiederherstellen. Bei eingeschleusten Dokumenten sieht nur der Hauptadministrator einen Hinweis.
+- **IT-Forensik:** Jeder Einbruch hinterlässt Spuren im Spiel (Netzknoten, Gerätekennung, benutzter Dienstausweis, berührte Datensätze), aber nie den Spielernamen. Die Justiz wertet sie unter *IT-Forensik* aus und gibt sie an die Polizei weiter. Gleiche Kennungen verknüpfen Vorfälle miteinander.
+- **Spuren verwischen:** Gute Hacker entfernen Spuren oder legen falsche Fährten, jeweils mit einer weiteren Aufgabe. Ohne Fehler bleibt das unsichtbar, mit Fehlern sieht die Justiz eine Lücke oder eine falsche Prüfsumme.
+- **Einstellbar:** Schwierigkeit, Gegenstände, Dienstausweis, Abklingzeiten, Polizei im Dienst, Zeit und Änderungen im System, Lesen/Anlegen/Löschen, vertrauliche Einträge, angreifbare Behörden und Dokumentarten. Rechnungen und Todesbescheinigungen sind ab Werk gesperrt.
+
+Eigene Crime-Skripte docken über `docs/API.md`, Abschnitt 8, an.
+
 ### Gesetzbücher
 
 Unter *Gesetze* lesen und durchsuchen alle Fraktionen die Gesetzbücher (Bücher, Paragraphen, Strafmaße; Treffer werden markiert). Importieren und bearbeiten dürfen der Hauptadministrator und die Leitung von Justiz und Verwaltung (Recht `laws.manage`).

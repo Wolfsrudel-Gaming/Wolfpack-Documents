@@ -75,3 +75,64 @@ function SamsCommand(key, fallback, handler, help, params)
         end
     end)
 end
+
+--- Geheime Orte (Fälscherwerkstatt, Hacking-PC): Prop, Hinweistext und Taste E, ohne Kartenmarkierung.
+--- key: GlobalState-Eintrag { enabled, sites }; label: Hinweistext; isBusy: solange true kein Hinweis; onUse: function(site)
+function SecretSites(key, label, isBusy, onUse)
+    local points, props, shown = {}, {}, false
+
+    local function hideText()
+        if shown then lib.hideTextUI(); shown = false end
+    end
+
+    local function clear()
+        for _, p in ipairs(points) do p:remove() end
+        for _, o in pairs(props) do if DoesEntityExist(o) then DeleteEntity(o) end end
+        points, props = {}, {}
+        hideText()
+    end
+
+    local function setup(state)
+        clear()
+        if type(state) ~= 'table' or not state.enabled then return end
+        for _, s in ipairs(state.sites or {}) do
+            local point = lib.points.new({ coords = vector3(s.x, s.y, s.z), distance = 30 })
+            function point:onEnter()
+                if s.prop and s.prop ~= '' and not props[s.id] then
+                    local model = joaat(s.prop)
+                    if IsModelInCdimage(model) then
+                        lib.requestModel(model)
+                        local obj = CreateObject(model, s.x, s.y, s.z, false, false, false)
+                        SetEntityHeading(obj, s.heading or 0.0)
+                        FreezeEntityPosition(obj, true)
+                        SetModelAsNoLongerNeeded(model)
+                        props[s.id] = obj
+                    end
+                end
+            end
+            function point:onExit()
+                if props[s.id] and DoesEntityExist(props[s.id]) then DeleteEntity(props[s.id]) end
+                props[s.id] = nil
+                hideText()
+            end
+            function point:nearby()
+                if self.currentDistance <= Config.InteractDistance + 0.4 and not isBusy() then
+                    if not shown then lib.showTextUI(label); shown = true end
+                    if IsControlJustReleased(0, 38) then hideText(); onUse(s) end
+                elseif shown then
+                    hideText()
+                end
+            end
+            points[#points + 1] = point
+        end
+    end
+
+    AddStateBagChangeHandler(key, 'global', function(_, _, value) setup(value) end)
+    CreateThread(function()
+        Wait(3000)
+        setup(GlobalState[key])
+    end)
+    AddEventHandler('onResourceStop', function(res)
+        if res == GetCurrentResourceName() then clear() end
+    end)
+end

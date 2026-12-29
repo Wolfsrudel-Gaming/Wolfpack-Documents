@@ -61,6 +61,8 @@ Config.MedicAutoDeath = true           -- Bewusstlos/Wiederbelebt über die offe
 
 -- Pug MDT: Einsatz bei einem Fälscher-Alarm (liegt absichtlich nur ungefähr bei der Werkstatt)
 Config.PugDispatch = { title = 'Anonymer Hinweis', message = 'Verdächtige Druckaktivität', code = '10-66', priority = 2, radius = 120 }
+-- Pug MDT: Einsatz bei einem Systemeinbruch (erst ungefähr; nach vollständiger Rückverfolgung genau am Hacking-PC)
+Config.PugDispatchHack = { title = 'Cyber-Angriff', message = 'Angriff auf das Behördennetz', traced = 'Anschluss des Angreifers ermittelt', code = '10-90', priority = 1, radius = 250 }
 
 -- Andock-Schnittstelle für eigene Resourcen: Ereignisse aus dem Websystem als Server-Events weitergeben
 -- (AddEventHandler('sams:event', function(name, data) … end)). false = keine Abfrage.
@@ -110,6 +112,14 @@ Config.Text = {
     forgeFailed = 'Der Druck ist misslungen – das Material ist hinüber.',
     forgePrinting = 'Drucken …',
     forgeDone = 'Du hast %s gedruckt.',
+    -- Hacking-PC
+    hackUse = '[E] Rechner benutzen',
+    hackNothing = 'Hier gibt es gerade keine Verbindung.',
+    hackBusy = 'Du bist schon beschäftigt.',
+    hackItems = 'Dir fehlt: %dx %s.',
+    hackConnect = 'Verbindung wird aufgebaut …',
+    hackLost = 'Die Verbindung ist abgerissen.',
+    hackPrint = 'Der Drucker wirft %s aus.',
     printerTarget = 'Drucker benutzen',
     printerHelp = '[E] Drucker benutzen',
     noJobs = 'Am Drucker liegen keine Dokumente für dich.',

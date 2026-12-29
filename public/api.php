@@ -61,6 +61,11 @@
  *                level = Stufe (easy|medium|hard|extreme), an der gearbeitet wurde; bestimmt die druckbaren Dokumentarten
  *   forge_result {session, license}                                → Item-Metadaten der gedruckten Fälschung
  *   forge_alert  {street}                                          → anonymer Hinweis an die Polizei
+ *
+ * Hacking-PC (optional, Administration → Systemeinbrüche):
+ *   hack_start   {site_id, originals: [Ansichts-Schlüssel], license, player, street} → Sitzung + URL des Terminals
+ *   hack_status  {session, license}                                → {open, status, trace, alarm, …}; nach dem Ende documents, entries, deleted, prints
+ *   hack_close   {session, license}                                → Verbindung trennen, Antwort wie hack_status
  */
 declare(strict_types=1);
 define('SAMS_IGNORE_MAINTENANCE', true);
@@ -487,6 +492,22 @@ switch ($action) {
         // no break
     case 'forge_alert':
         respond(['ok' => true, 'notified' => forgery_enabled() ? forgery_alert($in('street')) : 0]);
+        // no break
+    // -------------------------------------------- Hacking-PC (optional)
+    case 'hack_start':
+        respond(hack_start((int) $in('site_id'), is_array($body['originals'] ?? null) ? $body['originals'] : [], $in('license'), $in('player'), $in('street')));
+        // no break
+    case 'hack_status':
+    case 'hack_close':
+        // Stand für die Resource (Alarm, Ende) bzw. Rechner verlassen; nach dem Ende mit den Ausdrucken
+        $hk = hack_by_session($in('session'));
+        if (!$hk || $hk['license'] !== mb_substr($in('license'), 0, 190)) {
+            respond(['ok' => false, 'error' => 'Keine Verbindung.']);
+        }
+        if ($action === 'hack_close' && hack_open($hk)) {
+            $hk = hack_end($hk, $hk['status'] === 'access' ? 'done' : 'aborted');
+        }
+        respond(hack_status($hk));
         // no break
     case 'dispatch_pois':
         if (!game_global()['tetra'] || !game_global()['tetra_pois']) {

@@ -132,6 +132,9 @@ function save_setting(string $key, string $value): void
 
 function audit(string $action, string $objectType = '', ?int $objectId = null, string $details = ''): void
 {
+    if (is_silent()) {
+        return;
+    }
     try {
         insert('audit_log', [
             'faction_id'  => (int) ($GLOBALS['sams_fid'] ?? 1),

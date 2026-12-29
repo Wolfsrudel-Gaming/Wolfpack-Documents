@@ -348,25 +348,30 @@ function forgery_note_check(string $code): void
     }
 }
 
-/** Anonymer Hinweis an die Polizei (Alarm-Risiko an der Werkstatt). */
-function forgery_alert(string $street): int
+/** Meldung an die Glocke aller Polizeibehörden. Gibt die Zahl der Benachrichtigten zurück. */
+function police_tip(string $text, string $page = 'wanted'): int
 {
     $n = 0;
     foreach (factions() as $f) {
-        if (!in_array($f['kind'] ?? '', ['police'], true)) {
+        if (($f['kind'] ?? '') !== 'police') {
             continue;
         }
         $prev = fid();
         set_faction_context((int) $f['id']);
-        notify_users_with('wanted.view', 'wanted', 'Anonymer Hinweis: verdächtige Druckaktivität' . ($street !== '' ? ' in der Nähe von ' . mb_substr($street, 0, 80) : ''), url('wanted'),
-            function ($u) use ($f, &$n) {
-                $ok = (int) $u['faction_id'] === (int) $f['id'];
-                $n += $ok ? 1 : 0;
-                return $ok;
-            });
+        notify_users_with('wanted.view', 'wanted', $text, url($page), function ($u) use ($f, &$n) {
+            $ok = (int) $u['faction_id'] === (int) $f['id'];
+            $n += $ok ? 1 : 0;
+            return $ok;
+        });
         set_faction_context($prev);
     }
     return $n;
+}
+
+/** Anonymer Hinweis an die Polizei (Alarm-Risiko an der Werkstatt). */
+function forgery_alert(string $street): int
+{
+    return police_tip('Anonymer Hinweis: verdächtige Druckaktivität' . ($street !== '' ? ' in der Nähe von ' . mb_substr($street, 0, 80) : ''));
 }
 
 // --------------------------------------------- Andockstelle für fremde Skripte (Aufrufe forgery_* in integrations.php)
@@ -404,7 +409,13 @@ function integration_do_forgery_options(array $in, ?array $integ, ?array $actor)
     }
     set_faction_context($types[$key]['factions'][0]);
     $t = id_access_form(doc_type($key));
-    return $out + ['types' => [$types[$key]], 'needs' => ['person' => forgery_has_person($t) ? (string) (($t['patient'] ?? '') ?: 'optional') : 'none', 'holder' => forgery_has_holder($t)],
+    return $out + ['types' => [$types[$key]]] + forgery_field_info($t);
+}
+
+/** Was muss man für diese Dokumentart angeben? (Person/Inhaber und Felder, für Skripte) */
+function forgery_field_info(array $t): array
+{
+    return ['needs' => ['person' => forgery_has_person($t) ? (string) (($t['patient'] ?? '') ?: 'optional') : 'none', 'holder' => forgery_has_holder($t)],
         'fields' => array_values(array_map(fn($fl) => array_filter(['name' => $fl['name'], 'label' => $fl['label'] ?? $fl['name'], 'type' => $fl['type'], 'required' => !empty($fl['required']),
             'options' => $fl['options'] ?? null, 'columns' => isset($fl['columns']) ? array_map(fn($c) => $c['label'] ?? '', $fl['columns']) : null], fn($v) => $v !== null),
             array_filter(forgery_fields($t), fn($fl) => isset($fl['name']))))];

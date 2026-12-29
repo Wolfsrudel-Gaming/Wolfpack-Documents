@@ -7,6 +7,7 @@
     Abschnitte:
       A  Pflicht: Tablet und Dokument
       B  Fälscherwerkstatt (nur nötig, wenn Fälschungen im Websystem eingeschaltet sind)
+         und Hacking-PC (nur nötig, wenn Systemeinbrüche eingeschaltet sind)
       C  Medikamente für die Apotheke (optional; im Websystem unter „Medikamente & BtM“ beim Artikel eintragen
          oder dort mit „Standard-Items eintragen“ automatisch zuordnen). Die Wirkung regelt euer Medizin-Script –
          beim Einnehmen löst sams_tablet nur das Ereignis 'sams:medicationTaken' (Client) aus.
@@ -57,6 +58,23 @@
     stack = true,
     close = true,
     description = 'Schillernde Sicherheitsfolie mit Sternmuster. Auf dem freien Markt gibt es die nicht.',
+},
+
+-- Systemeinbruch am Hacking-PC (Administration → Systemeinbrüche)
+['hack_usb'] = {
+    label = 'Präparierter USB-Stick',
+    weight = 20,
+    stack = true,
+    close = true,
+    description = 'Ein Einbruchswerkzeug für gesicherte Netze. Funktioniert genau einmal.',
+},
+
+['hack_decoder'] = {
+    label = 'Ausweis-Dekoder',
+    weight = 350,
+    stack = true,
+    close = true,
+    description = 'Liest den Chip echter Dienstausweise aus. Brennt beim Einwählen durch.',
 },
 
 ['forgery_ink'] = {

@@ -80,7 +80,7 @@ function game_config(): array
     }
     $srv = current_game_server();
     return ['ok' => true] + game_global() + ['server' => ['id' => (int) ($srv['id'] ?? 0), 'name' => (string) ($srv['name'] ?? '')], 'factions' => $factions,
-        'forgery' => function_exists('forgery_config') ? forgery_config() : ['enabled' => false]];
+        'forgery' => forgery_config(), 'hack' => hack_config()];
 }
 
 // ------------------------------------------------------------ Rechnungen
@@ -221,6 +221,9 @@ function game_bill_result(int $id, string $result, int $esxId = 0, string $error
         return ['ok' => false, 'error' => 'Spiel-Rechnung nicht gefunden.'];
     }
     $doc = one('SELECT * FROM documents WHERE id = ?', [$b['document_id']]);
+    if (!$doc) {
+        return ['ok' => false, 'error' => 'Das Dokument zu dieser Rechnung gibt es nicht mehr.'];
+    }
     set_faction_context((int) $b['faction_id']);
     // cancelled aus sent: Rechnung wurde im Spiel (z. B. in Sky Billing) storniert
     $allowed = ['sent' => ['pending'], 'failed' => ['pending'], 'paid' => ['sent', 'cancel'], 'cancelled' => ['cancel', 'sent']];

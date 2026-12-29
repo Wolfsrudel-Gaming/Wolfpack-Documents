@@ -80,7 +80,7 @@
         var msg = e.data;
         if (!msg || typeof msg.sams !== 'string') { return; }
         if (msg.sams === 'closeDocument' && e.origin === state.viewerOrigin) { nui('closeDocument'); return; }
-        if ((msg.sams === 'forgeDone' || msg.sams === 'forgeCancel') && state.forgeOrigin && e.origin === state.forgeOrigin) { nui(msg.sams); return; }
+        if (['forgeDone', 'forgeCancel', 'hackDone', 'hackCancel'].indexOf(msg.sams) >= 0 && state.forgeOrigin && e.origin === state.forgeOrigin) { nui(msg.sams); return; }
         if (e.origin !== state.origin) { return; }
         if (msg.sams === 'closeTablet') { nui('closeTablet'); return; }
         var frame = $('frame').contentWindow;
@@ -231,6 +231,7 @@
                 break;
             case 'openForge':
                 state.forgeOrigin = d.origin;
+                state.forgeCancel = d.cancel || 'forgeCancel';
                 $('forge-frame').src = d.url;
                 show('forge', true);
                 break;
@@ -244,7 +245,7 @@
 
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') { return; }
-        if (!$('forge').classList.contains('hidden')) { nui('forgeCancel'); }
+        if (!$('forge').classList.contains('hidden')) { nui(state.forgeCancel); }
         else if (!$('sigmodal').classList.contains('hidden')) { show('sigmodal', false); }
         else if (!$('viewer').classList.contains('hidden')) { nui('closeDocument'); }
         else if (!$('tablet').classList.contains('hidden')) { nui('closeTablet'); }

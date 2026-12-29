@@ -5,7 +5,7 @@ lua54 'yes'
 name 'sams_tablet'
 description 'Wolfpack Documents – Tablet, Drucker und Dokument-Items im Spiel'
 author 'Wolfpack Gaming'
-version '1.13.0'
+version '1.14.0'
 
 shared_scripts {
     '@ox_lib/init.lua',
@@ -23,6 +23,7 @@ client_scripts {
     'client/akte.lua',
     'client/sky.lua',
     'client/forgery.lua',
+    'client/hack.lua',
     'client/medication.lua',
 }
 
@@ -36,6 +37,7 @@ server_scripts {
     'server/pug.lua',   -- optional: Pug Development (pug-mdt, pug-prison, pug-doj)
     'server/tetra.lua', -- optional: Leitstelle tetrascript (tetra-core): FMS-Status, Einsätze
     'server/forgery.lua', -- optional: Fälscherwerkstatt (im Websystem einzuschalten)
+    'server/hack.lua',  -- optional: Systemeinbruch am Hacking-PC (im Websystem einzuschalten)
     'server/integrations.lua', -- Exports und Ereignisse für eigene Resourcen (docs/API.md)
 }
 

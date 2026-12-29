@@ -29,6 +29,8 @@ const INTEGRATION_SCOPES = [
     'laws.read'      => ['Gesetzbuch lesen', 'Paragraphen mit Strafmaß'],
     'forgeries.read'  => ['Fälschungen: Stufen abfragen', 'Fälschbare Dokumentarten, Stufen und Felder; Ereignis forgery.created (sonst nie sichtbar)'],
     'forgeries.write' => ['Fälschungen anlegen', 'Gefälschte Dokumente erstellen oder den Fälscherrechner öffnen – nur für Crime-Skripte'],
+    'hacks.read'  => ['Systemeinbruch: Ziele abfragen', 'Angreifbare Behörden, Dokumentarten und Felder; Ereignisse hack.* (sonst nie sichtbar)'],
+    'hacks.write' => ['Systemeinbruch auslösen', 'Terminal öffnen, echte Dokumente und Akteneinträge einschleusen oder löschen – nur für Crime-Skripte'],
     'events.read'    => ['Ereignisse empfangen', 'Ereignisse abrufen (events) bzw. per Webhook zugestellt bekommen'],
 ];
 
@@ -42,6 +44,8 @@ const INTEGRATION_EVENTS = [
     'request.answered' => 'Behördenanfrage beantwortet/abgelehnt',
     'bill.paid'        => 'Rechnung im Spiel bezahlt',
     'forgery.created'  => 'Fälschung gedruckt (nur mit dem Recht forgeries.read)',
+    'hack.alarm'       => 'Angriff bemerkt oder zurückverfolgt (nur mit dem Recht hacks.read)',
+    'hack.finished'    => 'Systemeinbruch beendet (nur mit dem Recht hacks.read)',
     'integration.test' => 'Testereignis',
 ];
 
@@ -57,6 +61,7 @@ const INTEGRATION_ACTIONS = [
     'request_create' => 'requests.write',
     'laws' => 'laws.read',
     'forgery_options' => 'forgeries.read', 'forgery_create' => 'forgeries.write', 'forgery_session' => 'forgeries.write', 'forgery_result' => 'forgeries.write',
+    'hack_options' => 'hacks.read', 'hack_session' => 'hacks.write', 'hack_result' => 'hacks.write', 'hack_document' => 'hacks.write', 'hack_entry' => 'hacks.write', 'hack_delete' => 'hacks.write',
     'events' => 'events.read',
 ];
 
@@ -148,6 +153,9 @@ function integration_label(?array $integ, ?array $actor): string
 /** Ereignis protokollieren (für events-Abfrage, Webhooks und das Lua-Relay). Payload ohne medizinische Inhalte! */
 function integration_event(string $event, array $payload, ?int $factionId = null, ?int $integrationId = null): void
 {
+    if (is_silent()) {
+        return;
+    }
     try {
         insert('integration_events', ['event' => $event, 'faction_id' => $factionId, 'server_id' => (function_exists('game_server_id') && game_server_id()) ? game_server_id() : null,
             'integration_id' => $integrationId, 'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'created_at' => now()]);
@@ -244,10 +252,13 @@ function integration_events_for(?array $integ, int $since, int $limit = 100): ar
     $where = '(e.faction_id IS NULL OR e.faction_id IN (' . implode(',', $ids) . '))';
     $where .= $integ ? ' AND (e.integration_id IS NULL OR e.integration_id = ' . (int) $integ['id'] . ')' : ' AND e.integration_id IS NULL';
     if (!$integ && game_server_id()) {
-        $where .= ' AND (e.server_id IS NULL OR e.server_id = ' . game_server_id() . " OR e.event NOT IN ('duty.changed', 'forgery.created'))";
+        $where .= ' AND (e.server_id IS NULL OR e.server_id = ' . game_server_id() . " OR e.event NOT IN ('duty.changed', 'forgery.created', 'hack.alarm', 'hack.finished'))";
     }
     if (!in_array('forgeries.read', integration_scopes($integ), true)) {
         $where .= " AND e.event NOT LIKE 'forgery.%'"; // Fälschungen dürfen sich nicht über einen Behörden-Bot verraten
+    }
+    if (!in_array('hacks.read', integration_scopes($integ), true)) {
+        $where .= " AND e.event NOT LIKE 'hack.%'";
     }
     $filter = $integ ? array_values(array_filter(array_map('trim', explode(',', (string) $integ['event_filter'])))) : [];
     $rows = all("SELECT e.* FROM integration_events e WHERE e.id > ? AND $where ORDER BY e.id LIMIT " . max(1, min(500, $limit)), [$since]);

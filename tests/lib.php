@@ -141,6 +141,18 @@ function texec(string $sql, array $p = []): void
     tdb()->prepare($sql)->execute($p);
 }
 
+/** Code im System selbst ausführen (eigener Prozess, gleiche Testdatenbank); gibt den return-Wert zurück. $x steht im Code als $x bereit. */
+function tapp(string $code, array $x = []): mixed
+{
+    $run = 'require ' . var_export(dirname(__DIR__) . '/app/bootstrap.php', true) . '; $x = json_decode(' . var_export(json_encode($x), true) . ', true); echo "\n@@" . json_encode((function () use ($x) { ' . $code . ' })());';
+    $out = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($run) . ' 2>&1');
+    $at = strrpos($out, '@@');
+    if ($at === false) {
+        throw new RuntimeException('tapp: ' . trim($out));
+    }
+    return json_decode(substr($out, $at + 2), true);
+}
+
 /** Prüfung mit Ausgabe. */
 function check(bool $cond, string $message): void
 {

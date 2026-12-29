@@ -904,7 +904,7 @@ function next_document_number(array $type): string
     $year = date('Y');
     $base = $prefix . '-' . $type['code'] . '-' . $year . '-';
     $last = scalar('SELECT number FROM documents WHERE number LIKE ? AND ' . fw() . ' ORDER BY id DESC LIMIT 1', [$base . '%']);
-    $n = $last ? ((int) substr((string) $last, strlen($base))) + 1 : 1;
+    $n = max($last ? (int) substr((string) $last, strlen($base)) : 0, hack_reserved_number($base)) + 1;
     return $base . str_pad((string) $n, 5, '0', STR_PAD_LEFT);
 }
 

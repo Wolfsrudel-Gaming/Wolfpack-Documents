@@ -224,6 +224,9 @@ function document_view_url(string $token, string $variant = ''): string
 /** Protokolleintrag im Namen eines bestimmten Kontos (z. B. aus der API heraus). */
 function audit_as(?int $userId, string $action, string $objectType = '', ?int $objectId = null, string $details = ''): void
 {
+    if (is_silent()) {
+        return;
+    }
     try {
         insert('audit_log', [
             'faction_id' => (int) ($GLOBALS['sams_fid'] ?? 1),

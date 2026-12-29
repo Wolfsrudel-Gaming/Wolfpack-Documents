@@ -10,6 +10,7 @@ $pages = max(1, (int) ceil($total / $per));
 $labels = [
     'login' => 'Anmeldung', 'logout' => 'Abmeldung', 'patient.view' => 'Akte geöffnet', 'patient.create' => 'Akte angelegt',
     'patient.update' => 'Akte geändert', 'patient.delete' => 'Akte gelöscht', 'entry.create' => 'Eintrag erstellt', 'entry.update' => 'Eintrag geändert',
+    'forensics.view' => 'IT-Vorfall angesehen', 'forensics.share' => 'IT-Vorfall weitergegeben', 'forensics.unshare' => 'Weitergabe eines IT-Vorfalls zurückgenommen', 'forensics.update' => 'IT-Vorfall bearbeitet',
     'entry.delete' => 'Eintrag gelöscht', 'document.issue' => 'Dokument ausgestellt', 'document.view' => 'Dokument angesehen',
     'document.revoke' => 'Dokument storniert', 'user.create' => 'Konto angelegt', 'user.update' => 'Konto geändert',
     'user.signature' => 'Unterschrift geändert', 'user.password' => 'Passwort geändert', 'settings.update' => 'Einstellungen geändert',

@@ -58,6 +58,9 @@ function notify_patient_dm(?int $patientId, string $text): void
 
 function discord_enqueue(string $kind, string $target, array $payload): void
 {
+    if (is_silent()) {
+        return;
+    }
     try {
         insert('discord_queue', ['kind' => $kind, 'target' => $target, 'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE), 'created_at' => now()]);
     } catch (PDOException $e) {

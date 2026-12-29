@@ -1,4 +1,4 @@
--- Kleine FiveM-Nachbildung: prüft server/medic.lua, server/pug.lua und die Exports in server/forgery.lua ohne Spielserver.
+-- Kleine FiveM-Nachbildung: prüft server/medic.lua, server/pug.lua, server/hack.lua und die Exports in server/forgery.lua ohne Spielserver.
 -- Aufruf aus dem Projektordner: lua5.4 tests/lua/bridges.lua
 local D = 'fivem/sams_tablet/server/'
 local vmt = {}; vmt.__index = vmt
@@ -29,9 +29,9 @@ function GetPlayerPed(s) return s end
 pos = { [1] = vector3(0,0,0), [2] = vector3(1,0,0), [3] = vector3(2,0,0) }
 function GetEntityCoords(p) return pos[p] end
 function GetPlayerIdentifierByType(s) return 'license:' .. s end
-GlobalState = {}; json = { encode = tostring }; lib = { callback = { register = function() end } }
+GlobalState = {}; json = { encode = tostring }; lib = { cb = {}, callback = {} }; lib.callback.register = function(n, f) lib.cb[n] = f end
 Config = { DocumentItem = 'sams_document', Text = setmetatable({}, { __index = function(_, k) return k end }) }
-Api = { post = function(a, b) posts[#posts+1] = { a, b }; return { ok = true, notified = 2, entries = 1, text = 't' } end }
+Api = { post = function(a, b) posts[#posts+1] = { a, b }; local r = apiResult and apiResult(a, b); if r then return r end return { ok = true, notified = 2, entries = 1, text = 't' } end }
 calls = {}
 function SamsCall(n, p, s) calls[#calls+1] = { n, p, s }; return callResult and callResult(n, p) or { ok = true } end
 sess = { [1] = { token = 'm', user = { faction_kind = 'medical', faction_id = 1 } }, [3] = { token = 'c', user = { faction_kind = 'police', faction_id = 2 } } }
@@ -45,7 +45,7 @@ local function ok(c, m) n = n + 1; if not c then bad = bad + 1; print('FEHLER: '
 local function last(a) for i = #posts, 1, -1 do if posts[i][1] == a then return posts[i][2] end end end
 local function count(a) local c = 0; for _, p in ipairs(posts) do if p[1] == a then c = c + 1 end end return c end
 print = print
-dofile(D .. 'medic.lua'); dofile(D .. 'pug.lua'); dofile(D .. 'forgery.lua')
+dofile(D .. 'medic.lua'); dofile(D .. 'pug.lua'); dofile(D .. 'forgery.lua'); dofile(D .. 'hack.lua')
 
 -- alles aus: nichts passiert
 GameConfig = { medic = false, pug = { enabled = false }, factions = { { kind = 'police', jobs = { 'police', 'sheriff' } }, { kind = 'medical', jobs = { 'ambulance' } } } }
@@ -91,4 +91,35 @@ r = my.CreateForgery(nil, { type = 'schreiben' }); ok(r.ok and #inv == 1, 'ohne 
 room = false; ok(my.CreateForgery(2, { type = 'schreiben' }).ok == false, 'kein Platz'); room = true
 ok(my.CreateForgery(99, { type = 'schreiben' }).ok == false, 'unbekannter Spieler')
 r = my.OpenForgery(2, { level = 'hard', quality = 80 }); local e = clientEv[#clientEv]; ok(r.ok and e[1] == 'sams:forge:open' and e[2] == 2 and e[3] == 'U', 'OpenForgery öffnet den Rechner')
+-- Systemeinbruch
+local stock, web = { hack_usb = 1, hack_decoder = 1 }, { open = true, alarm = 0 }
+hp = { [2] = 200 }; function GetEntityHealth(p) return hp[p] or 200 end
+exportsTbl.ox_inventory.Search = function(_, s, how, item) if how == 'count' then return stock[item] or 0 end return { { metadata = { sams_token = 'badge' } } } end
+exportsTbl.ox_inventory.RemoveItem = function(_, s, item, c) stock[item] = stock[item] - c; return true end
+exportsTbl.ox_inventory.Items = function(_, item) return { label = item } end
+local start = lib.cb['sams:hack:start']
+local answer = { ok = true, session = 'H', url = 'HU', origin = 'HO' }
+apiResult = function(a) if a == 'hack_start' then return answer end if a == 'hack_status' or a == 'hack_close' then local d = { ok = true }; for k, v in pairs(web) do d[k] = v end; if a == 'hack_close' then d.open = false end return d end end
+pos[2] = vector3(1,0,0)
+ok(start(2, 1, 'Grove').error ~= nil and count('hack_start') == 0, 'ausgeschaltet: kein Einbruch')
+GameConfig.hack = { enabled = true, items = { { item = 'hack_usb', count = 1 }, { item = 'hack_decoder', count = 1 } }, sites = { { id = 1, x = 1, y = 0, z = 0 } } }
+pos[2] = vector3(9,0,0); ok(start(2, 1, 'Grove').error ~= nil, 'zu weit vom Rechner'); pos[2] = vector3(1,0,0)
+stock.hack_usb = 0; ok(start(2, 1, 'Grove').error ~= nil and count('hack_start') == 0, 'Gegenstand fehlt'); stock.hack_usb = 1
+answer = { ok = false, error = 'gesperrt' }; ok(start(2, 1, 'Grove').error == 'gesperrt' and stock.hack_usb == 1, 'Abgelehnt: Gegenstände bleiben')
+answer = { ok = true, session = 'H', url = 'HU', origin = 'HO' }
+r = start(2, 1, 'Grove'); ok(r.ok and r.url == 'HU' and stock.hack_usb == 0 and stock.hack_decoder == 0 and last('hack_start').originals[1] == 'badge', 'Einbruch beginnt, Gegenstände verbraucht')
+ok(start(2, 1, 'Grove').error ~= nil, 'nur eine Sitzung je Spieler')
+local alerts, done = {}, {}
+AddEventHandler('sams:hackAlert', function(s, c, st, l) alerts[#alerts+1] = { s, c, st, l } end); AddEventHandler('sams:hackDone', function(s, d) done[#done+1] = { s, d } end)
+exportsTbl['pug-mdt'].AddDispatchCall = function(_, d) disp = d end
+web.alarm = 1; pump(); ok(#alerts == 1 and alerts[1][4] == 1 and disp.title == 'Cyber-Angriff' and #(disp.coords - pos[2]) <= 251, 'Alarm einmal, ungefähr')
+web = { open = false, status = 'done', alarm = 1, prints = { { label = 'Haftbefehl' } } }; inv = {}; pump()
+ok(#done == 1 and #inv == 1 and inv[1].label == 'Haftbefehl' and #alerts == 1, 'Ende: Ausdruck genau einmal')
+web = { open = true, alarm = 0 }; r = my.OpenHack(2, { level = 'hard' }); ok(r.ok and clientEv[#clientEv][1] == 'sams:hack:open' and calls[#calls][2].license == 'license:2' and calls[#calls][2].originals == nil, 'OpenHack öffnet das Terminal')
+pos[2] = vector3(50,0,0); pump(); ok(#done == 2 and clientEv[#clientEv][1] == 'sams:hack:close', 'Weggelaufen: Verbindung getrennt'); pos[2] = vector3(1,0,0)
+ok(my.OpenHack(2, {}).ok, 'danach wieder möglich'); web = { open = false, alarm = 2, status = 'traced' }; pump(); ok(alerts[#alerts][4] == 2 and #(disp.coords - pos[2]) == 0 and disp.message:find('ermittelt'), 'Zurückverfolgt: genauer Ort')
+callResult = function(n) return { ok = true, id = 9, metadata = { label = 'Schreiben' } } end; inv = {}
+r = my.InjectDocument(2, { type = 'schreiben', faction = 'LSPD' }); ok(r.ok and r.given and #inv == 1 and calls[#calls][1] == 'hack_document' and calls[#calls][2].player == 'Carl', 'InjectDocument mit Ausdruck')
+r = my.InjectDocument(nil, { type = 'schreiben' }); ok(r.ok and #inv == 1, 'InjectDocument ohne Spieler')
+ok(my.DeleteRecordEntry(2, 77).ok and calls[#calls][2].entry_id == 77 and my.InjectRecordEntry(99, {}).ok == false, 'Eintrag löschen, unbekannter Spieler')
 _G.print(('Lua: %d Prüfungen, %d Fehler'):format(n, bad)); os.exit(bad == 0 and 0 or 1)

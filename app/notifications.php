@@ -18,12 +18,16 @@ const NOTIFY_KINDS = [
     'stock'     => 'Medikamentenbestand',
     'wanted'    => 'Fahndung',
     'request'   => 'Behördenanfragen',
+    'forensics' => 'IT-Forensik',
     'integration' => 'Meldungen aus angebundenen Skripten',
 ];
 
 /** Benachrichtigung an ein Konto (nicht an sich selbst). */
 function notify_user(int $userId, string $kind, string $title, string $link = '', string $body = ''): void
 {
+    if (is_silent()) {
+        return;
+    }
     $me = current_user();
     if ($me && (int) $me['id'] === $userId) {
         return;
