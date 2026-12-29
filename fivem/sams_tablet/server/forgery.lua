@@ -63,6 +63,11 @@ local function originalsOf(src)
     return out
 end
 
+--- Wie viele verschiedene echte Originale verlangt die Stufe? (Websystem vor 1.48 kennt nur ja/nein)
+local function originalsNeeded(l)
+    return tonumber(l.originals) or (l.original and 1 or 0)
+end
+
 --- Werkstatt in Reichweite, niemand schon dran, Abklingzeit vorbei?
 local function siteProblem(src, siteId)
     local s = cfg().enabled and findSite(tonumber(siteId)) or nil
@@ -78,13 +83,18 @@ end
 lib.callback.register('sams:forge:menu', function(src, siteId)
     local problem = siteProblem(src, siteId)
     if problem then return { error = problem } end
+    local needed = false
+    for _, l in ipairs(cfg().levels or {}) do needed = needed or originalsNeeded(l) > 0 end
+    local check = needed and Api.post('forge_check', { originals = originalsOf(src) }) or nil
     local out = {}
     for _, l in ipairs(cfg().levels or {}) do
+        local genuine = check and check.ok and check.levels and check.levels[l.key]
         local materials = {}
         for _, m in ipairs(l.materials or {}) do
             materials[#materials + 1] = { label = itemLabel(m.item), count = m.count, have = exports.ox_inventory:Search(src, 'count', m.item) or 0 }
         end
-        out[#out + 1] = { key = l.key, name = l.name, hint = l.hint, materials = materials, original = l.original, duration = l.duration, checks = l.checks, difficulty = l.difficulty }
+        out[#out + 1] = { key = l.key, name = l.name, hint = l.hint, materials = materials, original = l.original,
+            originals = originalsNeeded(l), originalsHave = genuine and genuine.have or nil, duration = l.duration, checks = l.checks, difficulty = l.difficulty }
     end
     if #out == 0 then return { error = Config.Text.forgeNothing } end
     return { ok = true, levels = out }
@@ -101,7 +111,13 @@ lib.callback.register('sams:forge:start', function(src, siteId, levelKey)
         end
     end
     local originals = originalsOf(src)
-    if l.original and #originals == 0 then return { error = Config.Text.forgeOriginal } end
+    if originalsNeeded(l) > 0 then
+        if #originals == 0 then return { error = Config.Text.forgeOriginal } end
+        -- Vor der Arbeit fragen, ob genug echte dabei sind – danach wäre das Material umsonst weg
+        local check = Api.post('forge_check', { level = l.key, originals = originals })
+        if check and check.ok == false then return { error = check.error or Config.Text.forgeOriginal } end
+        if running[src] then return { error = Config.Text.forgeBusy } end
+    end
     running[src] = { site = tonumber(siteId), level = l, started = os.time(), originals = originals }
     return { ok = true, duration = l.duration or 60, checks = l.checks or 4, difficulty = l.difficulty or 'medium' }
 end)

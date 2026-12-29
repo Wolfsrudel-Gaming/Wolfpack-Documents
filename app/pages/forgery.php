@@ -13,7 +13,7 @@ if (is_post()) {
         $levels = $map = [];
         foreach (forgery_levels() as $k => $l) {
             $raw = array_filter((array) ($_POST['lv'][$k] ?? []), 'is_scalar');
-            $levels[$k] = forgery_level_clean(['original' => !empty($raw['original']) ? 1 : 0] + $raw, $l);
+            $levels[$k] = forgery_level_clean($raw, $l);
         }
         foreach (document_types_all() as $k => $t) {
             $l = $_POST['tl'][$k] ?? '';
@@ -74,14 +74,14 @@ $levelBadge = ['easy' => 'green', 'medium' => 'blue', 'hard' => 'orange', 'extre
 ob_start(); ?>
 <div class="page-head"><div><h1>Fälschungen</h1><p class="muted">Kriminelle können an geheimen Fälscherwerkstätten im Spiel Dokumente nachmachen. Fälschungen sehen echt aus, ihr Prüfcode existiert aber nicht – die Echtheitsprüfung schlägt fehl. Schlechte Fälschungen haben zusätzlich sichtbare Mängel (z. B. fehlende Mikroschrift am unteren Rand, unscharfer Stempel, falsche Farben).</p></div></div>
 <div class="grid-side wide-side reverse">
-<section>
+<section class="forgery-main">
 <form method="post" id="forgery-form">
     <?= csrf_field() ?><input type="hidden" name="action" value="settings">
     <div class="card">
         <h2>Ablauf</h2>
         <p><label class="choice"><input type="checkbox" name="enabled" value="1"<?= checked(forgery_enabled()) ?>> <strong>Fälschungen im Spiel erlauben</strong></label></p>
         <ol class="small forgery-steps">
-            <li>Am Rechner einer Werkstatt die <strong>Stufe</strong> wählen. Material und (falls verlangt) ein echtes Original müssen im Inventar sein.</li>
+            <li>Am Rechner einer Werkstatt die <strong>Stufe</strong> wählen. Material und die verlangte Zahl <strong>echter Originale</strong> müssen im Inventar sein.</li>
             <li>Arbeitszeit mit <strong>Geschicklichkeitsprüfungen</strong>. Der Anteil bestandener Prüfungen ergibt die Qualität. Das Material ist danach weg, auch wenn der Druck misslingt.</li>
             <li>Mit dem eingestellten Risiko bekommt die Polizei einen anonymen Hinweis. Danach gilt die Abklingzeit.</li>
             <li>Dokument der gewählten Stufe ausfüllen und drucken.</li>
@@ -104,7 +104,7 @@ ob_start(); ?>
         $row('Name', 'so heißt die Stufe im Spiel', $text('name', 40));
         $row('Beschreibung', '', $text('hint', 120));
         $row('Material', 'Item:Anzahl, mit Komma getrennt', fn($k, $l) => '<textarea name="lv[' . $k . '][materials]" rows="3" aria-label="' . e($l['name']) . '">' . e(str_replace(', ', ",\n", $l['materials'])) . '</textarea>');
-        $row('Echtes Original', 'als Vorlage im Inventar nötig', fn($k, $l) => '<label class="choice"><input type="checkbox" name="lv[' . $k . '][original]" value="1"' . checked($l['original'] === 1) . '> nötig</label>');
+        $row('Echte Originale', 'so viele als Vorlage im Inventar (0 = keins)', $num('original', 0, FORGERY_MAX_ORIGINALS));
         $row('Arbeitszeit', 'Sekunden', $num('duration', 10, 900));
         $row('Prüfungen', 'Anzahl Geschicklichkeitsprüfungen', $num('checks', 1, 15));
         $row('Prüfungen sind', '', function ($k, $l) {
@@ -120,6 +120,7 @@ ob_start(); ?>
         $row('Misslingt unter', '% Qualität (0 = nie)', $num('min_quality', 0, 90));
         ?>
         </tbody></table></div>
+        <p class="hint">Echte Originale: Es zählen nur verschiedene echte Dokumente genau der Art, die nachgemacht wird. Steht hier 3, braucht man für einen Personalausweis drei verschiedene echte Personalausweise. Mehrere Ausdrucke desselben Dokuments zählen einmal, Fälschungen gar nicht. Die Originale werden nicht verbraucht.</p>
     </div>
     <div class="card">
         <h2>Was ist wie schwer?</h2>
@@ -133,13 +134,13 @@ ob_start(); ?>
     </div>
 </form>
 <div class="card"><h2>Zuletzt gefälscht</h2>
-    <table class="list compact"><thead><tr><th>Zeit</th><th>Dokument</th><th>Behörde</th><th>Stufe</th><th>Qualität</th><th>Werkstatt</th><th>Person (Spieler)</th><th>Geprüft</th></tr></thead><tbody>
+    <div class="forgery-scroll"><table class="list compact"><thead><tr><th>Zeit</th><th>Dokument</th><th>Behörde</th><th>Stufe</th><th>Qualität</th><th>Werkstatt</th><th>Person (Spieler)</th><th>Geprüft</th></tr></thead><tbody>
     <?php foreach ($recent as $r): $t = $allTypes[$r['type']] ?? null; ?><tr><td class="small"><?= e(fmt_datetime($r['done_at'])) ?></td><td><?= e($t['title'] ?? $r['type']) ?><br><span class="mono small muted"><?= e($r['number']) ?> · <?= e($r['verify_code']) ?></span></td>
         <td class="small"><?= e($r['authority'] ?? '–') ?></td><td><?php $rl = $typeLevels[$r['type']] ?? ''; ?><?= $rl !== '' ? '<span class="badge ' . $levelBadge[$rl] . '">' . e($levels[$rl]['name']) . '</span>' : '–' ?></td><td><span class="badge <?= (int) $r['quality'] >= 85 ? 'red' : ((int) $r['quality'] >= 60 ? 'orange' : 'grey') ?>"><?= (int) $r['quality'] ?> %</span></td>
         <td class="small"><?= e($r['site'] ?? (($r['source'] ?? '') ?: '–')) ?></td><td class="small"><?= e($r['player']) ?><br><span class="mono muted"><?= e(mb_strimwidth($r['license'], 0, 24, '…')) ?></span></td>
         <td class="small"><?= (int) $r['checked_count'] ?>×<?= $r['last_checked_at'] ? '<br>' . e(fmt_datetime($r['last_checked_at'])) : '' ?></td></tr><?php endforeach; ?>
     <?php if (!$recent): ?><tr><td colspan="8" class="muted">Noch keine Fälschungen.</td></tr><?php endif; ?>
-    </tbody></table>
+    </tbody></table></div>
     <p class="hint">Nur hier sichtbar. „Geprüft“ zählt, wie oft der Prüfcode in der Echtheitsprüfung eingegeben wurde.</p>
 </div>
 </section>

@@ -91,6 +91,22 @@ r = my.CreateForgery(nil, { type = 'schreiben' }); ok(r.ok and #inv == 1, 'ohne 
 room = false; ok(my.CreateForgery(2, { type = 'schreiben' }).ok == false, 'kein Platz'); room = true
 ok(my.CreateForgery(99, { type = 'schreiben' }).ok == false, 'unbekannter Spieler')
 r = my.OpenForgery(2, { level = 'hard', quality = 80 }); local e = clientEv[#clientEv]; ok(r.ok and e[1] == 'sams:forge:open' and e[2] == 2 and e[3] == 'U', 'OpenForgery öffnet den Rechner')
+-- Werkstatt: Anzahl echter Originale, Prüfung vor der Arbeit
+local docs, web2 = { 'a', 'b' }, nil
+exportsTbl.ox_inventory.Items = function(_, item) return { label = item } end
+exportsTbl.ox_inventory.Search = function(_, s, how) if how == 'count' then return 5 end local o = {}; for _, t in ipairs(docs) do o[#o+1] = { metadata = { sams_token = t } } end return o end
+GameConfig.forgery = { enabled = true, sites = { { id = 1, x = 1, y = 0, z = 0 } }, levels = { { key = 'easy', name = 'E', materials = {}, original = false, originals = 0 }, { key = 'extreme', name = 'A', materials = { { item = 'forgery_card', count = 1 } }, original = true, originals = 3 } } }
+apiResult = function(a, b) if a == 'forge_check' then return web2 end end
+local menu, begin = lib.cb['sams:forge:menu'], lib.cb['sams:forge:start']
+web2 = { ok = true, levels = { easy = { need = 0, have = 0 }, extreme = { need = 3, have = 2 } } }
+r = menu(2, 1); ok(r.ok and r.levels[1].originals == 0 and r.levels[2].originals == 3 and r.levels[2].originalsHave == 2 and #last('forge_check').originals == 2, 'Menü zeigt nötige und vorhandene Originale')
+web2 = { ok = false, error = 'zu wenig' }; ok(begin(2, 1, 'extreme').error == 'zu wenig' and last('forge_check').level == 'extreme', 'zu wenige Originale: gar nicht erst anfangen')
+web2 = nil; local before = count('forge_check'); ok(begin(2, 1, 'easy').ok and count('forge_check') == before, 'Stufe ohne Original fragt nicht nach'); lib.cb['sams:forge:abort'](2)
+web2 = { ok = true, levels = {} }; ok(begin(2, 1, 'extreme').ok, 'genug Originale: Arbeit beginnt'); lib.cb['sams:forge:abort'](2)
+docs = {}; ok(begin(2, 1, 'extreme').error == 'forgeOriginal', 'ohne Dokumente im Inventar'); docs = { 'a' }
+apiResult = function(a) if a == 'forge_check' then return { error = 'Unbekannte Aktion' } end end
+GameConfig.forgery.levels[2].originals = nil; r = menu(2, 1); ok(r.levels[2].originals == 1 and r.levels[2].originalsHave == nil and begin(2, 1, 'extreme').ok, 'älteres Websystem ohne Anzahl: ein Original wie bisher'); lib.cb['sams:forge:abort'](2)
+GameConfig.forgery = nil; apiResult = nil
 -- Systemeinbruch
 local stock, web = { hack_usb = 1, hack_decoder = 1 }, { open = true, alarm = 0 }
 hp = { [2] = 200 }; function GetEntityHealth(p) return hp[p] or 200 end

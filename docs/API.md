@@ -238,7 +238,7 @@ Diese Regeln aus dem Websystem gelten auch hier:
 - Die Qualität wird auf die „Höchste Qualität“ der Stufe begrenzt. Liegt sie unter „Misslingt unter“, gibt es einen Fehler und kein Blatt.
 - Der Prüfcode existiert nicht. Die Echtheitsprüfung schlägt immer fehl, egal wie gut die Fälschung ist.
 
-Material, Arbeitszeit, Prüfungen, Abklingzeit und Alarm-Risiko der Stufe wendet nur die eingebaute Werkstatt an. `GetForgeryOptions` liefert die Werte, damit dein Skript sie übernehmen kann.
+Material, Arbeitszeit, Prüfungen, Abklingzeit und Alarm-Risiko der Stufe wendet nur die eingebaute Werkstatt an. `GetForgeryOptions` liefert die Werte, damit dein Skript sie übernehmen kann. Echte Originale prüft das Websystem auf Wunsch (`original` bzw. über HTTP `originals` = Liste der `sams_token` aus den Dokument-Items). Wie viele nötig sind, steht je Stufe in `levels[].originals`. Es zählen nur verschiedene echte Dokumente derselben Art.
 
 ### Weg A: Dokument direkt anlegen
 
@@ -268,7 +268,7 @@ Die Qualität immer auf dem Server bestimmen. Ein Wert, den der Client schickt, 
 | `holder` | Inhaber/in bei Dienstausweis und Dienstmarke: `name, rank_name, department_name, badge_number`; ohne Angabe der Name des Spielers |
 | `issuer` | angebliche ausstellende Person: `name` (Pflicht), `title, rank_name, department_name, badge_number` |
 | `fields` | Inhalt; Namen und Pflichtfelder liefert `GetForgeryOptions('<type>')` |
-| `original` | `true`: Ein echtes Original muss im Inventar sein, wenn die Stufe das verlangt |
+| `original` | `true`: Die Stufe entscheidet, wie viele verschiedene echte Originale dieser Art im Inventar sein müssen (`levels[].originals`, 0 = keins). Ohne `true` wird nicht geprüft |
 | `give` | `false`: nichts ins Inventar geben, nur `res.metadata` zurückgeben |
 
 Mit `source = nil` entsteht nur das Dokument. Das Item (`sams_document` mit `res.metadata`) gibst du dann selbst aus.

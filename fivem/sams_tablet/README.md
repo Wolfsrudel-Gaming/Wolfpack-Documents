@@ -176,10 +176,10 @@ Damit die Echtheitsprüfung im RP etwas bringt, können Kriminelle Dokumente fä
 
 - **Werkstätten** sind geheime Orte (Rechner mit Drucker als Prop, keine Kartenmarkierung), angelegt im Websystem – am einfachsten im Spiel mit „Aktuelle Position übernehmen“.
 - **Schwierigkeitsstufen**: vier Stufen (Einfach, Mittel, Schwer, Ausweise), jede mit eigenen Hürden. Im Websystem wird jeder Dokumentart eine Stufe oder „nicht fälschbar“ zugeordnet. Vorschlag: Briefe und Verträge einfach, Bescheinigungen mittel, Urkunden und Rezepte schwer, Ausweise am schwersten.
-- **Ablauf am Rechner**: Stufe wählen (das Menü zeigt Material und Bestand), arbeiten, ausfüllen, drucken.
-- **Hürden je Stufe** (Material, Abstand, Arbeitszeit und Abklingzeit prüft der Server, die Originale das Websystem):
+- **Ablauf am Rechner**: Stufe wählen (das Menü zeigt Material, Originale und Bestand), arbeiten, ausfüllen, drucken.
+- **Hürden je Stufe** (Material, Abstand, Arbeitszeit und Abklingzeit prüft der Server, die Originale das Websystem – schon vor der Arbeit, damit kein Material verloren geht):
   1. Verbrauchsmaterial (`forgery_paper`, `forgery_ink`, für Ausweise `forgery_card` und `forgery_foil`). Es ist auch bei misslungenem Druck weg.
-  2. Echtes Original als Vorlage im Inventar (nur echte Dokumente derselben Art zählen).
+  2. Echte Originale als Vorlage im Inventar, Anzahl je Stufe einstellbar (0–20, 0 = keins). Es zählen nur verschiedene echte Dokumente derselben Art: Mehrere Ausdrucke eines Dokuments zählen einmal, Fälschungen nie. Die Originale werden nicht verbraucht.
   3. Geschicklichkeitsprüfungen (ox_lib `skillCheck`); ihr Anteil ergibt die Qualität.
   4. Arbeitszeit (Fortschrittsbalken, abbrechbar).
   5. Abklingzeit je Spieler.
@@ -188,6 +188,7 @@ Damit die Echtheitsprüfung im RP etwas bringt, können Kriminelle Dokumente fä
 - Im **Fälscherrechner** trägt man Behörde, Vorlage, Person bzw. Inhaber/in, Aussteller, Inhalt und Unterschrift ein. Das Blatt ist ein normales `sams_document`-Item.
 - Die Fälschung sieht echt aus, aber ihr **Prüfcode existiert nicht** – die Echtheitsprüfung meldet „Kein Dokument gefunden … wahrscheinlich eine Fälschung“. Je schlechter die Qualität, desto mehr **sichtbare Mängel**: Unter 85 % fehlt die Mikroschrift am unteren Rand (echtes Sicherheitsmerkmal), unter 60 % stimmen Farben und Stempel nicht (bei Karten bleibt die Hologrammfolie stumpf), unter 35 % auch Schrift, Papier und QR-Code.
 - Gefälschte Rezepte lassen sich in der Apotheke nicht automatisch einlösen.
+- **Ältere `sams_tablet` (vor 1.15.0)** zeigen im Menü nicht, wie viele Originale nötig sind, und erfahren erst nach der Arbeit, dass welche fehlen. Das Material ist dann weg.
 - **Ältere `sams_tablet` (vor 1.13.0)** kennen keine Stufen. Sie arbeiten mit den Hürden der Stufe „Mittel“ und können nur einfache und mittlere Dokumente drucken.
 
 Die Material-Items (mit Bildern) liegen in [`install/ox_inventory_items.lua`](install/ox_inventory_items.lua), Abschnitt B.

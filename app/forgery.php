@@ -24,6 +24,8 @@ const FORGERY_LEVELS = [
     'extreme' => ['name' => 'Ausweise', 'hint' => 'Ausweiskarten, Reisepass, Dienstmarke', 'materials' => 'forgery_card:1, forgery_foil:1, forgery_ink:2', 'original' => 1,
         'duration' => 240, 'checks' => 8, 'difficulty' => 'extreme', 'cooldown' => 120, 'alert' => 50, 'max_quality' => 90, 'min_quality' => 50],
 ];
+/** „original“ ist die Zahl verschiedener echter Dokumente derselben Art, die als Vorlage nötig sind (0 = keins). */
+const FORGERY_MAX_ORIGINALS = 20;
 const FORGERY_DIFFICULTIES = ['easy' => 'leicht', 'medium' => 'mittel', 'hard' => 'schwer', 'extreme' => 'sehr schwer'];
 
 /** Vorschläge abseits der Regel „Karte = Ausweise, sonst Mittel“. */
@@ -61,7 +63,7 @@ function forgery_level_clean(array $raw, array $base): array
     return [
         'name' => $name !== '' ? mb_substr($name, 0, 40) : $base['name'], 'hint' => mb_substr(trim((string) ($raw['hint'] ?? $base['hint'])), 0, 120),
         'materials' => implode(', ', array_map(fn($m) => $m['item'] . ':' . $m['count'], forgery_materials($materials))),
-        'original' => $int('original', 0, 1), 'duration' => $int('duration', 10, 900), 'checks' => $int('checks', 1, 15),
+        'original' => $int('original', 0, FORGERY_MAX_ORIGINALS), 'duration' => $int('duration', 10, 900), 'checks' => $int('checks', 1, 15),
         'difficulty' => isset(FORGERY_DIFFICULTIES[$raw['difficulty'] ?? '']) ? $raw['difficulty'] : $base['difficulty'],
         'cooldown' => $int('cooldown', 0, 1440), 'alert' => $int('alert', 0, 100), 'max_quality' => $int('max_quality', 10, 100), 'min_quality' => $int('min_quality', 0, 90),
     ];
@@ -126,8 +128,8 @@ function forgery_config(): array
     $used = array_count_values(forgery_type_levels());
     $levels = [];
     foreach (forgery_levels() as $key => $l) {
-        $row = ['key' => $key, 'name' => $l['name'], 'hint' => $l['hint'], 'materials' => forgery_materials($l['materials']), 'original' => $l['original'] === 1, 'duration' => $l['duration'],
-            'cooldown' => $l['cooldown'], 'checks' => $l['checks'], 'difficulty' => $l['difficulty'], 'alert' => $l['alert']];
+        $row = ['key' => $key, 'name' => $l['name'], 'hint' => $l['hint'], 'materials' => forgery_materials($l['materials']), 'original' => $l['original'] > 0, 'originals' => $l['original'],
+            'duration' => $l['duration'], 'cooldown' => $l['cooldown'], 'checks' => $l['checks'], 'difficulty' => $l['difficulty'], 'alert' => $l['alert']];
         if ($key === 'medium') {
             // Resource vor 1.13 kennt keine Stufen: Sie arbeitet mit „Mittel“ und bekommt nur einfache und mittlere Dokumente
             $flat = ['difficulty' => $l['difficulty'] === 'extreme' ? 'hard' : $l['difficulty']] + array_diff_key($row, ['key' => 1, 'name' => 1, 'hint' => 1]);
@@ -176,10 +178,11 @@ function forgery_start(int $siteId, int $quality, array $originals, string $lice
     if (!$allowed) {
         return ['ok' => false, 'error' => 'Dafür gibt es hier keine Vorlage.'];
     }
-    if ($cfg['original'] === 1) {
-        $allowed = array_values(array_intersect($allowed, forgery_genuine_types($originals)));
+    if ($cfg['original'] > 0) {
+        $have = array_intersect_key(forgery_genuine_counts($originals), array_flip($allowed));
+        $allowed = array_keys(array_filter($have, fn($n) => $n >= $cfg['original']));
         if (!$allowed) {
-            return ['ok' => false, 'error' => 'Ohne echtes Original als Vorlage lässt sich nichts nachmachen.'];
+            return ['ok' => false, 'error' => forgery_original_error($cfg['original'], $have ? max($have) : 0)];
         }
     }
     return forgery_open($allowed, $quality, ['site_id' => $siteId, 'license' => $license, 'player' => $player]);
@@ -199,11 +202,34 @@ function forgery_open(array $allowed, int $quality, array $meta): array
     return ['ok' => true, 'id' => $id, 'session' => $session, 'url' => base_url() . '/forge.php?s=' . $session, 'origin' => preg_replace('#^(https?://[^/]+).*$#', '$1', base_url())];
 }
 
-/** Welche der Ansichts-Schlüssel gehören zu ECHTEN Dokumenten? Gibt deren Dokumentarten zurück. */
-function forgery_genuine_types(array $tokens): array
+/** Wie viele verschiedene ECHTE Dokumente liegen je Dokumentart vor? Mehrere Ausdrucke desselben Dokuments zählen einmal, Fälschungen nie. */
+function forgery_genuine_counts(array $tokens): array
 {
-    $tokens = array_slice(array_values(array_filter(array_map(fn($t) => is_scalar($t) ? (string) $t : '', $tokens), fn($t) => strlen($t) >= 32)), 0, 50);
-    return $tokens ? array_column(all('SELECT DISTINCT type FROM documents WHERE view_token IN (' . implode(',', array_fill(0, count($tokens), '?')) . ')', $tokens), 'type') : [];
+    $tokens = array_slice(array_values(array_unique(array_filter(array_map(fn($t) => is_scalar($t) ? (string) $t : '', $tokens), fn($t) => strlen($t) >= 32))), 0, 200);
+    return $tokens ? array_map('intval', array_column(all('SELECT type, COUNT(DISTINCT id) AS n FROM documents WHERE view_token IN (' . implode(',', array_fill(0, count($tokens), '?')) . ') GROUP BY type', $tokens), 'n', 'type')) : [];
+}
+
+function forgery_original_error(int $need, int $have): string
+{
+    return $need === 1 ? 'Ohne echtes Original als Vorlage lässt sich nichts nachmachen.'
+        : 'Als Vorlage brauchst du ' . $need . ' verschiedene echte Originale derselben Art, du hast ' . $have . '.';
+}
+
+/** Reichen die Originale im Inventar? Fragt die Resource vor der Arbeit ab, damit kein Material verloren geht. Je Stufe zählt die Art mit den meisten Originalen. */
+function forgery_check(string $level, array $originals): array
+{
+    if (!forgery_enabled() || ($level !== '' && !isset(FORGERY_LEVELS[$level]))) {
+        return ['ok' => false, 'error' => 'Hier lässt sich nichts drucken.'];
+    }
+    $levels = array_map(fn($l) => ['need' => $l['original'], 'have' => 0], forgery_levels());
+    $map = forgery_type_levels();
+    foreach (forgery_genuine_counts($originals) as $type => $n) {
+        if (isset($map[$type])) {
+            $levels[$map[$type]]['have'] = max($levels[$map[$type]]['have'], $n);
+        }
+    }
+    $l = $levels[$level] ?? null;
+    return $l && $l['have'] < $l['need'] ? ['ok' => false, 'error' => forgery_original_error($l['need'], $l['have'])] : ['ok' => true, 'levels' => $levels];
 }
 
 function forgery_by_session(string $session, bool $open = true): ?array
@@ -399,7 +425,7 @@ function integration_do_forgery_options(array $in, ?array $integ, ?array $actor)
             }
         }
     }
-    $out = ['ok' => true, 'enabled' => true, 'levels' => array_map(fn($k, $l) => ['key' => $k] + array_replace($l, ['original' => $l['original'] === 1, 'materials' => forgery_materials($l['materials'])]),
+    $out = ['ok' => true, 'enabled' => true, 'levels' => array_map(fn($k, $l) => ['key' => $k] + array_replace($l, ['original' => $l['original'] > 0, 'originals' => $l['original'], 'materials' => forgery_materials($l['materials'])]),
         array_keys(forgery_levels()), forgery_levels())];
     if (($key = int_in($in, 'type', 64)) === '') {
         return $out + ['types' => array_values($types)];
@@ -431,11 +457,14 @@ function forgery_script_types(array $in, array $types, array $map): array
         return [[], $quality, 'Der Druck ist misslungen – die Qualität reicht für diese Dokumentart nicht.'];
     }
     if (is_array($in['originals'] ?? null)) {
-        $genuine = forgery_genuine_types($in['originals']);
-        $types = array_values(array_filter($types, fn($t) => $levels[$map[$t]]['original'] !== 1 || in_array($t, $genuine, true)));
-        if (!$types) {
-            return [[], $quality, 'Ohne echtes Original als Vorlage lässt sich nichts nachmachen.'];
+        $have = forgery_genuine_counts($in['originals']);
+        $missing = fn(string $t) => $levels[$map[$t]]['original'] - ($have[$t] ?? 0);
+        $ready = array_values(array_filter($types, fn($t) => $missing($t) <= 0));
+        if (!$ready) {
+            usort($types, fn($a, $b) => $missing($a) <=> $missing($b));
+            return [[], $quality, forgery_original_error($levels[$map[$types[0]]]['original'], $have[$types[0]] ?? 0)];
         }
+        $types = $ready;
     }
     return [$types, $quality, ''];
 }

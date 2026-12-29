@@ -59,6 +59,7 @@
  * Fälscherwerkstatt (optional, Administration → Fälschungen):
  *   forge_start  {site_id, level, quality, originals: [Ansichts-Schlüssel], license, player} → Sitzung + URL des Fälscherrechners
  *                level = Stufe (easy|medium|hard|extreme), an der gearbeitet wurde; bestimmt die druckbaren Dokumentarten
+ *   forge_check  {level?, originals: [Ansichts-Schlüssel]}         → je Stufe {need, have} echte Originale; mit level: ok = false, wenn sie nicht reichen
  *   forge_result {session, license}                                → Item-Metadaten der gedruckten Fälschung
  *   forge_alert  {street}                                          → anonymer Hinweis an die Polizei
  *
@@ -482,6 +483,10 @@ switch ($action) {
     case 'forge_start':
         // nach Material, Vorlage und Geschicklichkeitsprüfung in der Resource: Sitzung am Fälscherrechner
         respond(forgery_start((int) $in('site_id'), (int) $in('quality'), is_array($body['originals'] ?? null) ? $body['originals'] : [], $in('license'), $in('player'), $in('level')));
+        // no break
+    case 'forge_check':
+        // vor der Arbeit: reichen die echten Originale? (sonst wäre das Material umsonst weg)
+        respond(forgery_check($in('level'), is_array($body['originals'] ?? null) ? $body['originals'] : []));
         // no break
     case 'forge_result':
         $fg = forgery_by_session($in('session'), false);

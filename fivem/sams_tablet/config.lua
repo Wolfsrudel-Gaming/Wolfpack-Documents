@@ -98,6 +98,7 @@ Config.Text = {
     forgeUse = '[E] Rechner benutzen',
     forgeChoose = 'Was willst du nachmachen?',
     forgeNeedsOriginal = 'Echtes Original als Vorlage nötig',
+    forgeNeedsOriginals = '%d verschiedene echte Originale derselben Art nötig',
     forgeTime = 'Arbeitszeit',
     forgeChecks = 'Prüfungen',
     forgeDifficulty = { easy = 'leicht', medium = 'mittel', hard = 'schwer', extreme = 'sehr schwer' },

@@ -75,7 +75,15 @@ local function startForge(site)
             if m.have < m.count then enough = false end
             lines[#lines + 1] = ('%s %dx %s'):format(m.have >= m.count and '✔' or '✖', m.count, m.label)
         end
-        if l.original then lines[#lines + 1] = text('forgeNeedsOriginal', 'Echtes Original als Vorlage nötig') end
+        local need = l.originals or (l.original and 1 or 0)
+        if need > 0 then
+            local line = need == 1 and text('forgeNeedsOriginal', 'Echtes Original als Vorlage nötig') or text('forgeNeedsOriginals', '%d verschiedene echte Originale derselben Art nötig'):format(need)
+            if l.originalsHave then
+                if l.originalsHave < need then enough = false end
+                line = ('%s %s (%d/%d)'):format(l.originalsHave >= need and '✔' or '✖', line, math.min(l.originalsHave, need), need)
+            end
+            lines[#lines + 1] = line
+        end
         options[#options + 1] = {
             title = l.name, description = table.concat(lines, '\n'), icon = l.key == 'extreme' and 'id-card' or 'file-lines', disabled = not enough,
             metadata = {

@@ -25,7 +25,7 @@ check(array_keys($old) === ['easy', 'medium', 'hard', 'extreme'] && $old['medium
     && $old['extreme']['checks'] > $old['hard']['checks'] && $old['extreme']['duration'] > $old['hard']['duration'], 'Bisherige Einstellungen gelten als „Mittel“ weiter, ein Ausweis ist am schwersten');
 texec("DELETE FROM settings WHERE name IN ('forgery_checks', 'forgery_materials', 'forgery_types')");
 $settings = ['action' => 'settings', 'enabled' => '1', 'lv[medium][materials]' => 'forgery_paper:2, forgery_ink', 'lv[medium][original]' => '1', 'lv[medium][duration]' => '60', 'lv[medium][cooldown]' => '30',
-    'lv[medium][checks]' => '4', 'lv[medium][difficulty]' => 'hard', 'lv[medium][alert]' => '100', 'lv[extreme][max_quality]' => '80', 'lv[extreme][min_quality]' => '50', 'lv[hard][original]' => '1', 'lv[hard][min_quality]' => '30',
+    'lv[medium][checks]' => '4', 'lv[medium][difficulty]' => 'hard', 'lv[medium][alert]' => '100', 'lv[extreme][max_quality]' => '80', 'lv[extreme][min_quality]' => '50', 'lv[extreme][original]' => '0', 'lv[hard][original]' => '1', 'lv[hard][min_quality]' => '30',
     'tl[attest]' => 'medium', 'tl[au]' => 'medium', 'tl[schreiben]' => 'easy', 'tl[rezept]' => 'hard', 'tl[dienstausweis]' => 'extreme', 'tl[gov_ausweis]' => 'extreme', 'tl[tauglichkeit]' => ''];
 $admin->post('/index.php?p=forgery', $settings);
 $admin->post('/index.php?p=forgery', ['action' => 'site', 'name' => 'Keller Grove Street', 'x' => '105.2', 'y' => '-1940.5', 'z' => '20.8', 'heading' => '45', 'prop_model' => 'prop_laptop_01a', 'active' => '1']);
@@ -135,4 +135,35 @@ $v = (new Client(TEST_BASE))->get('/doc.php?flat=1&t=' . $r2['metadata']['sams_t
 check($v->status === 200 && $v->has('Fünfziger') && $v->has('S-99') && $v->has('q-hi'), 'Gefälschter Dienstausweis mit Mängeln (80 %)');
 $admin->get('/index.php?p=forgery');
 check($admin->match('/name="tl\\[gov_ausweis\\]"[^>]*data-suggest="(\\w+)"/') === 'extreme' && $admin->match('/name="tl\\[schreiben\\]"[^>]*data-suggest="(\\w+)"/') === 'easy', 'Vorschlag: Ausweis am schwersten, Schreiben am leichtesten');
+
+// Anzahl echter Originale je Stufe: nur verschiedene echte Dokumente derselben Art zählen
+check($admin->match('/name="lv\\[medium\\]\\[original\\]" min="0" max="(\\d+)"/') === '20' && $admin->match('/name="lv\\[medium\\]\\[original\\]"[^>]*value="(\\d+)"/') === '1', 'Verwaltung: Anzahl echter Originale je Stufe');
+$admin->post('/index.php?p=forgery', ['lv[medium][original]' => '3', 'lv[hard][original]' => '999', 'lv[easy][original]' => '-4'] + $settings);
+[, $cfg] = api('game_config', []);
+$lv = array_column($cfg['forgery']['levels'], null, 'key');
+check($lv['medium']['originals'] === 3 && $lv['medium']['original'] === true && $cfg['forgery']['original'] === true && $lv['hard']['originals'] === 20 && $lv['easy']['originals'] === 0 && $lv['easy']['original'] === false,
+    'Anzahl geht an den Spielserver, die alte Ja/Nein-Angabe bleibt');
+$copies = [];
+foreach (['a', 'b'] as $x) {
+    $row = array_diff_key($orig, ['id' => 1]);
+    $row = ['number' => $orig['number'] . $x, 'verify_code' => 'ORIG000' . strtoupper($x), 'view_token' => str_repeat($x, 40)] + $row;
+    texec('INSERT INTO documents (' . implode(', ', array_keys($row)) . ') VALUES (' . implode(', ', array_fill(0, count($row), '?')) . ')', array_values($row));
+    $copies[] = $row['view_token'];
+}
+$other = (string) tval("SELECT view_token FROM documents WHERE type <> 'attest' AND view_token <> '' ORDER BY id LIMIT 1");
+$r = $start('medium', 90, [$orig['view_token'], $orig['view_token'], $orig['view_token'], $copies[0]]);
+check($r['ok'] === false && str_contains($r['error'], '3 verschiedene echte Originale') && str_contains($r['error'], 'du hast 2'), 'Drei Ausdrucke desselben Attests zählen nur einmal');
+check($start('medium', 90, [$orig['view_token'], $copies[0], $meta['sams_token'], $other])['ok'] === false, 'Fälschungen und andere Dokumentarten zählen nicht mit');
+$r = $start('medium', 90, [$orig['view_token'], ...$copies]);
+check($r['ok'] === true && $types($r) === ['attest'], 'Mit drei verschiedenen echten Attesten geht es, aber nur für Atteste');
+[, $r] = api('forge_check', ['originals' => [$orig['view_token'], $copies[0]]]);
+check($r['ok'] === true && $r['levels']['medium'] === ['need' => 3, 'have' => 2] && $r['levels']['easy'] === ['need' => 0, 'have' => 0], 'Vorab-Prüfung nennt nötige und vorhandene Originale');
+check(api('forge_check', ['level' => 'medium', 'originals' => $copies])[1]['ok'] === false && api('forge_check', ['level' => 'medium', 'originals' => [$orig['view_token'], ...$copies]])[1]['ok'] === true
+    && api('forge_check', ['level' => 'easy', 'originals' => []])[1]['ok'] === true, 'Vorab-Prüfung einer Stufe, bevor Material verbraucht wird');
+$ext = fn(array $in) => api('ext', ['call' => 'forgery_session', 'params' => $in])[1];
+check(api('ext', ['call' => 'forgery_options', 'params' => []])[1]['levels'][1]['originals'] === 3, 'Andockstelle nennt die Anzahl');
+$r = $ext(['types' => ['attest', 'schreiben'], 'originals' => $copies]);
+check($r['ok'] && $r['types'] === ['schreiben'] && str_contains($ext(['type' => 'attest', 'originals' => $copies])['error'], 'du hast 2') && $ext(['type' => 'attest', 'originals' => [$orig['view_token'], ...$copies]])['ok'],
+    'Andockstelle prüft dieselbe Anzahl');
+texec("DELETE FROM documents WHERE view_token IN (?, ?)", $copies);
 $set('forgery_enabled', '0');

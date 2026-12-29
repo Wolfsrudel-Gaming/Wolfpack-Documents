@@ -697,7 +697,7 @@ details.card:not([open]) > summary { margin-bottom: 0; }
 
 /* Fälschungen: Stufen und Zuordnung der Dokumentarten */
 .forgery-steps { margin: .4rem 0 .6rem 1.2rem; padding: 0; } .forgery-steps li { margin: .2rem 0; }
-.forgery-scroll { overflow-x: auto; }
+.forgery-main { min-width: 0; } .forgery-scroll { overflow-x: auto; }
 .forgery-levels th[scope="row"] { text-align: left; font-weight: 600; min-width: 9rem; } .forgery-levels td { min-width: 8.5rem; }
 .forgery-levels input:not([type="checkbox"]), .forgery-levels select, .forgery-levels textarea { width: 100%; } .forgery-levels textarea { font-family: var(--mono, monospace); font-size: .82rem; resize: vertical; }
 .forgery-tools { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .3rem; } .forgery-tools input { flex: 1 1 14rem; }
