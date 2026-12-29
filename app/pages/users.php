@@ -89,7 +89,7 @@ ob_start(); ?>
             <td><?= $u['r_name'] ? rank_badge(['name' => $u['r_name'], 'short' => $u['r_short'], 'color' => $u['r_color'], 'level' => $u['r_level']]) . ' <small>' . e($u['r_name']) . '</small>' : rank_badge(null) ?></td>
             <td><?php foreach ($deps[(int) $u['id']] ?? [] as $d): ?><?= tag_badge($d) ?> <?php endforeach; ?></td>
             <td class="mono small"><?= e($u['username']) ?></td>
-            <td><?= $u['totp_enabled'] ? '<span class="badge green">2FA</span>' : '' ?>
+            <td><?= twofa_active($u) ? '<span class="badge green">2FA</span>' : '' ?>
                 <?= $u['must_change_password'] ? '<span class="badge orange" title="Hat das Startpasswort noch nicht geändert">Startpasswort</span>' : '' ?>
                 <?= $u['signature'] ? '' : '<span class="badge grey" title="Keine Unterschrift hinterlegt">ohne Unterschrift</span>' ?></td>
             <td class="small"><?= e(fmt_datetime($u['last_login']) ?: 'noch nie') ?></td>

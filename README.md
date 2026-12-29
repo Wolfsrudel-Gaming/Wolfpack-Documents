@@ -102,7 +102,7 @@ Personaldokumente (Kürzel DA–AV) beziehen sich auf ein Personalkonto statt au
 - **Personalverwaltung**: Konten werden von Admin/Chiefs angelegt, das System erzeugt ein Startpasswort, das beim ersten Login geändert werden muss. Passwort zurücksetzen, Konto sperren (mit Grund), alle Sitzungen beenden, 2FA zurücksetzen, Verlauf aller Änderungen
 - **Ränge & Rechte**: frei anlegbare Ränge mit Rangstufe und einzelnen Rechten (über 40, z. B. pro Dokumentart). Hierarchie-Regel: Man verwaltet nur Konten und Ränge unterhalb der eigenen Stufe und vergibt nur Rechte, die man selbst hat. Optional „nur Personal der eigenen Abteilungen verwalten“
 - **Abteilungen & Qualifikationen**: frei anlegbar, eine Person kann mehreren Abteilungen angehören; Dienstnummern werden manuell vergeben
-- **Sicherheit**: Zwei-Faktor-Anmeldung per Authenticator-App (Pflicht pro Rang einstellbar, Standard für die Leitung) mit Wiederherstellungscodes, Sperre nach 5 Fehlversuchen
+- **Sicherheit**: Zwei-Faktor-Anmeldung per Authenticator-App (Pflicht pro Rang einstellbar, Standard für die Leitung; der Hauptadministrator schaltet sie im Profil unter *2FA* zentral für alle aus, auf freiwillig, nach Rang oder auf Pflicht) mit Wiederherstellungscodes, Sperre nach 5 Fehlversuchen
 - **Unterschrift** einmalig im Profil mit Maus/Stift/Finger zeichnen; Arztstempel wird automatisch aus Name,
   Fachrichtung und Arzt-Nr. erzeugt
 - **Zugriffsprotokoll**: wer hat wann welche Akte geöffnet, welches Dokument ausgestellt oder storniert
@@ -238,6 +238,7 @@ php bin/sams status                  Version, Datenbank, offene Migrationen, let
 php bin/sams migrate                 Datenbank-Migrationen ausführen
 php bin/sams create-admin [name]     Hauptadministrator anlegen
 php bin/sams reset-password <name>   Notfall: Einmalpasswort setzen, Sperre und 2FA aufheben
+php bin/sams twofa off|optional|ranks|all  Zwei-Faktor-Anmeldung für alle umstellen (Notfall: off)
 php bin/sams backup [tag]            Backup erstellen        php bin/sams backups   Backups auflisten
 php bin/sams restore <datei>         Backup einspielen
 php bin/sams maintenance on|off      Wartungsmodus

@@ -232,6 +232,8 @@ ob_start(); ?>
             <?php endif; ?>
         <?php endforeach; ?>
     <?php endforeach; ?>
+    <?php if (!empty(current_user()['is_superadmin'])): ?><h3 class="form-heading">Zwei-Faktor-Anmeldung</h3>
+    <p class="w-full">Zurzeit: <strong><?= e(TWOFA_MODES[twofa_mode()][0]) ?></strong> · <a href="<?= e(url('twofa')) ?>#alle">Für alle ein- oder ausschalten</a></p><?php endif; ?>
     <h3 class="form-heading">Umfang (Module dieser Fraktion)</h3>
     <input type="hidden" name="modules_form" value="1">
     <div class="field w-full"><div class="choices">

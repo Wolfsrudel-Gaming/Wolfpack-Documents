@@ -43,7 +43,7 @@ $rank = rank_by_id((int) $me['rank_id']);
 $deps = all('SELECT d.* FROM departments d JOIN user_departments ud ON ud.department_id = d.id WHERE ud.user_id = ? ORDER BY d.sort, d.name', [$me['id']]);
 $quals = all('SELECT q.* FROM qualifications q JOIN user_qualifications uq ON uq.qualification_id = q.id WHERE uq.user_id = ? ORDER BY q.sort, q.name', [$me['id']]);
 $tablets = all('SELECT * FROM tablet_tokens WHERE user_id = ? AND revoked = 0 AND expires_at > ? AND session_version = ? ORDER BY last_used_at DESC', [$me['id'], now(), $me['session_version']]);
-$twofaRequired = in_array('security.2fa_required', user_permissions($me), true);
+$twofaRequired = twofa_required($me);
 $sampleDoc = ['issuer_snapshot' => issuer_snapshot($me), 'verify_code' => 'PROFIL' . $me['id']];
 ob_start(); ?>
 <div class="page-head"><div><h1>Mein Profil</h1><p class="muted"><?= e(user_rank_name($me)) ?> · Benutzer <span class="mono"><?= e($me['username']) ?></span></p></div></div>
@@ -73,7 +73,7 @@ ob_start(); ?>
         <dl class="kv">
             <dt>Passwort</dt><dd>zuletzt geändert <?= e(fmt_datetime($me['password_changed_at']) ?: 'nie') ?> · <a href="<?= e(url('password_change')) ?>">Passwort ändern</a></dd>
             <?php if (discord_configured()): ?><dt>Discord</dt><dd><?= $me['discord_id'] ? '<span class="badge green">verknüpft</span> <span class="mono small">' . e($me['discord_id']) . '</span>' : '<span class="badge grey">nicht verknüpft</span>' ?> · <a href="<?= e(url('discord_login', ['link' => 1])) ?>"><?= $me['discord_id'] ? 'Neu verknüpfen' : 'Verknüpfen' ?></a></dd><?php endif; ?>
-            <dt>2FA</dt><dd><?= $me['totp_enabled'] ? '<span class="badge green">aktiv</span>' : '<span class="badge grey">nicht aktiv</span>' ?><?= $twofaRequired ? ' <span class="badge orange">Pflicht für deinen Rang</span>' : '' ?> · <a href="<?= e(url('twofa')) ?>"><?= $me['totp_enabled'] ? 'Verwalten' : 'Einrichten' ?></a></dd>
+            <dt>2FA</dt><dd><?= twofa_mode() === 'off' ? '<span class="badge grey">für alle ausgeschaltet</span>' : ($me['totp_enabled'] ? '<span class="badge green">aktiv</span>' : '<span class="badge grey">nicht aktiv</span>') ?><?= $twofaRequired ? ' <span class="badge orange">Pflicht' . (twofa_mode() === 'all' ? '' : ' für deinen Rang') . '</span>' : '' ?> · <a href="<?= e(url('twofa')) ?>"><?= $me['totp_enabled'] || twofa_mode() === 'off' ? 'Verwalten' : 'Einrichten' ?></a></dd>
             <dt>Letzte Anmeldung</dt><dd><?= e(fmt_datetime($me['last_login'])) ?></dd>
         </dl>
         <h3 class="form-heading" style="margin-top:.8rem">Angemeldete Tablets im Spiel</h3>

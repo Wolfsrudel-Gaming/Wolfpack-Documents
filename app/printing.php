@@ -38,16 +38,11 @@ function tablet_login(string $username, string $password, string $code, string $
         return ['status' => 'inactive', 'message' => 'Deine Fraktion ist derzeit deaktiviert.'];
     }
     set_faction_context((int) ($u['faction_id'] ?? 1));
-    if (!empty($u['totp_enabled'])) {
+    if (twofa_active($u)) {
         if ($code === '') {
             return ['status' => '2fa', 'message' => 'Bitte den Code aus deiner Authenticator-App eingeben.'];
         }
-        $step = totp_verify((string) $u['totp_secret'], $code, (int) $u['totp_last_step']);
-        if ($step !== null) {
-            update('users', (int) $u['id'], ['totp_last_step' => $step]);
-        } elseif (($rest = recovery_code_use((string) $u['recovery_codes'], $code)) !== null) {
-            update('users', (int) $u['id'], ['recovery_codes' => $rest]);
-        } else {
+        if (twofa_use_code($u, $code) === null) {
             record_login_attempt($username, false, $ip);
             return ['status' => '2fa', 'message' => 'Der Code ist ungültig.'];
         }

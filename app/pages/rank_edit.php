@@ -105,7 +105,7 @@ ob_start(); ?>
                 <?php foreach ($items as $key => $label): $allowed = in_array($key, $grantable, true); ?>
                     <label class="choice<?= $allowed ? '' : ' locked' ?><?= in_array($key, ['users.scope_department', 'security.2fa_required'], true) ? ' special' : '' ?>">
                         <input type="checkbox" name="perms[]" value="<?= e($key) ?>"<?= checked(in_array($key, $perms, true)) ?><?= $allowed ? '' : ' disabled' ?>>
-                        <?= e($label) ?></label>
+                        <?= e($label) ?><?= $key === 'security.2fa_required' && twofa_mode() !== 'ranks' ? ' <span class="muted small">(ohne Wirkung, zentral: ' . e(TWOFA_MODES[twofa_mode()][0]) . ')</span>' : '' ?></label>
                 <?php endforeach; ?>
             </fieldset>
         <?php endforeach; ?>

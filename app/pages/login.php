@@ -4,6 +4,9 @@ if (current_user()) {
     redirect(url('dashboard'));
 }
 $error = '';
+if (twofa_mode() === 'off') {
+    unset($_SESSION['pending_2fa']); // zentral ausgeschaltet, während jemand vor der Code-Abfrage stand
+}
 $step = isset($_SESSION['pending_2fa']) ? '2fa' : 'password';
 $next = (string) ($_GET['next'] ?? '');
 $target = $next !== '' && preg_match('#^/[^/\\\\]#', $next) ? $next : url('dashboard');

@@ -288,7 +288,7 @@ ob_start(); ?>
         <h2>Sicherheit</h2>
         <dl class="kv">
             <dt>Passwort</dt><dd><?= $user['must_change_password'] ? '<span class="badge orange">Startpasswort, noch nicht geändert</span>' : 'geändert ' . e(fmt_datetime($user['password_changed_at']) ?: '–') ?></dd>
-            <dt>2FA</dt><dd><?= $user['totp_enabled'] ? '<span class="badge green">aktiv</span>' : (in_array('security.2fa_required', rank_permissions((int) $user['rank_id']), true) ? '<span class="badge orange">Pflicht, noch nicht eingerichtet</span>' : '<span class="badge grey">nicht aktiv</span>') ?></dd>
+            <dt>2FA</dt><dd><?= $user['totp_enabled'] ? (twofa_active($user) ? '<span class="badge green">aktiv</span>' : '<span class="badge grey">eingerichtet, für alle ausgeschaltet</span>') : (twofa_mode() === 'all' || (twofa_mode() === 'ranks' && in_array('security.2fa_required', rank_permissions((int) $user['rank_id']), true)) ? '<span class="badge orange">Pflicht, noch nicht eingerichtet</span>' : '<span class="badge grey">nicht aktiv</span>') ?></dd>
             <dt>Unterschrift</dt><dd><?= $user['signature'] ? '<img class="sig-mini" src="' . e($user['signature']) . '" alt="">' : '<span class="muted">keine</span>' ?></dd>
         </dl>
         <?php if (!$isSelf): ?>

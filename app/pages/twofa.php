@@ -1,8 +1,10 @@
 <?php
 defined('SAMS_ROOT') || exit;
-/** Zwei-Faktor-Anmeldung einrichten oder abschalten. */
+/** Zwei-Faktor-Anmeldung einrichten oder abschalten. Der Hauptadministrator stellt hier auch die Vorgabe für alle um. */
 $me = current_user();
-$required = in_array('security.2fa_required', user_permissions($me), true);
+$mode = twofa_mode();
+$required = twofa_required($me);
+$requiredText = $mode === 'all' ? 'Die Zwei-Faktor-Anmeldung ist für alle Pflicht.' : 'Für deinen Rang ist die Zwei-Faktor-Anmeldung Pflicht.';
 $errors = [];
 $codes = $_SESSION['recovery_codes_once'] ?? null;
 unset($_SESSION['recovery_codes_once']);
@@ -10,7 +12,14 @@ unset($_SESSION['recovery_codes_once']);
 if (is_post()) {
     csrf_check();
     $action = post('action');
-    if ($action === 'enable' && empty($me['totp_enabled'])) {
+    if ($action === 'mode') {
+        $err = twofa_change_mode($me, (string) post('mode'), (string) ($_POST['password'] ?? ''), (string) post('code'));
+        if ($err === '') {
+            flash('success', 'Zwei-Faktor-Anmeldung: ' . TWOFA_MODES[twofa_mode()][0] . '. Gilt ab sofort für das ganze Portal.');
+            redirect(url('twofa'));
+        }
+        $errors[] = $err;
+    } elseif ($action === 'enable' && empty($me['totp_enabled']) && $mode !== 'off') {
         $secret = (string) ($_SESSION['totp_setup'] ?? '');
         $step = totp_verify($secret, (string) post('code'));
         if ($step === null) {
@@ -29,7 +38,7 @@ if (is_post()) {
         }
     } elseif ($action === 'disable' && !empty($me['totp_enabled'])) {
         if ($required) {
-            $errors[] = 'Für deinen Rang ist die Zwei-Faktor-Anmeldung Pflicht.';
+            $errors[] = $requiredText;
         } elseif (!password_verify((string) ($_POST['password'] ?? ''), $me['password_hash'])) {
             $errors[] = 'Passwort falsch.';
         } else {
@@ -47,7 +56,7 @@ if (is_post()) {
     }
 }
 
-if (empty($me['totp_enabled'])) {
+if (empty($me['totp_enabled']) && $mode !== 'off') {
     $_SESSION['totp_setup'] ??= totp_new_secret();
     $secret = $_SESSION['totp_setup'];
 }
@@ -56,7 +65,7 @@ ob_start(); ?>
 <div class="page-head"><div><h1>Zwei-Faktor-Anmeldung</h1><p class="muted">Schützt dein Konto zusätzlich mit einem Code aus einer Authenticator-App.</p></div>
     <?php if (empty($me['must_change_password']) && !($required && empty($me['totp_enabled']))): ?><a class="btn" href="<?= e(url('profile')) ?>"><?= icon('back') ?>Zum Profil</a><?php endif; ?></div>
 <?php if ($required && empty($me['totp_enabled'])): ?>
-    <div class="flash warn">Für deinen Rang ist die Zwei-Faktor-Anmeldung Pflicht. Bitte richte sie jetzt ein, um fortzufahren.</div>
+    <div class="flash warn"><?= e($requiredText) ?> Bitte richte sie jetzt ein, um fortzufahren.</div>
 <?php endif; ?>
 <?php foreach ($errors as $err): ?><div class="flash error"><?= e($err) ?></div><?php endforeach; ?>
 
@@ -69,7 +78,14 @@ ob_start(); ?>
 </section>
 <?php endif; ?>
 
-<?php if (empty($me['totp_enabled'])): ?>
+<?php if ($mode === 'off'): ?>
+<section class="card">
+    <h2>Status</h2>
+    <p><span class="badge grey">für alle ausgeschaltet</span> Bei der Anmeldung reicht das Passwort.<?= !empty($me['totp_enabled']) ? ' Deine App bleibt gespeichert und gilt wieder, sobald die Zwei-Faktor-Anmeldung eingeschaltet wird.' : '' ?></p>
+    <?php if (!empty($me['totp_enabled'])): ?><form method="post" class="inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="disable">
+        <input type="password" name="password" placeholder="Passwort zur Bestätigung" autocomplete="current-password" required><button class="btn danger">Meine App entfernen</button></form><?php endif; ?>
+</section>
+<?php elseif (empty($me['totp_enabled'])): ?>
 <section class="card">
     <h2>Einrichten</h2>
     <div class="twofa-setup">
@@ -99,6 +115,23 @@ ob_start(); ?>
             <button class="btn danger">Abschalten</button></form>
         <?php endif; ?>
     </div>
+</section>
+<?php endif; ?>
+<?php if (!empty($me['is_superadmin'])):
+    $has = (int) scalar('SELECT COUNT(*) FROM users WHERE active = 1 AND totp_enabled = 1');
+    $total = (int) scalar('SELECT COUNT(*) FROM users WHERE active = 1'); ?>
+<section class="card" id="alle">
+    <h2>Für alle ein- oder ausschalten</h2>
+    <p class="muted small">Nur für den Hauptadministrator. Gilt sofort im Web, im Tablet im Spiel und bei der Anmeldung mit Discord. <?= $has ?> von <?= $total ?> aktiven Konten haben eine App eingerichtet.</p>
+    <form method="post" class="form-grid">
+        <?= csrf_field() ?><input type="hidden" name="action" value="mode">
+        <div class="field w-full twofa-modes"><?php foreach (TWOFA_MODES as $k => [$name, $text]): ?>
+            <label class="choice"><input type="radio" name="mode" value="<?= $k ?>"<?= checked($k === $mode) ?>> <span><strong><?= e($name) ?></strong><?= $k === $mode ? ' <span class="badge blue">aktuell</span>' : '' ?><br><span class="small muted"><?= e($text) ?></span></span></label><?php endforeach; ?></div>
+        <div class="field w-third"><label for="mode-pw">Dein Passwort</label><input type="password" name="password" id="mode-pw" autocomplete="current-password" required></div>
+        <?php if (!empty($me['totp_enabled'])): ?><div class="field w-third"><label for="mode-code">Code aus deiner App</label><input name="code" id="mode-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" class="mono" required></div><?php endif; ?>
+        <div class="form-actions"><button class="btn primary">Für alle übernehmen</button></div>
+    </form>
+    <p class="hint">Beim Wiedereinschalten melden sich Personen mit eingerichteter App einmal neu an, denn ihre Sitzung entstand ohne Code. Jede Umstellung steht im Zugriffsprotokoll. Notfall ohne Zugang: <code>php bin/sams twofa off</code> auf dem Server.</p>
 </section>
 <?php endif; ?>
 <?php

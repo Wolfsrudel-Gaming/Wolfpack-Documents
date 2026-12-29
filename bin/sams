@@ -7,6 +7,7 @@
  *   php bin/sams migrate                    Offene Datenbank-Migrationen ausführen
  *   php bin/sams create-admin [benutzer]    Hauptadministrator anlegen (fragt Name und Passwort ab)
  *   php bin/sams reset-password <benutzer>  Notfall: Einmalpasswort setzen, Sperre/2FA aufheben
+ *   php bin/sams twofa [off|optional|ranks|all]  Zwei-Faktor-Anmeldung für alle: aus, freiwillig, nach Rang, Pflicht
  *   php bin/sams backup [tag]               Datenbank-Backup erstellen
  *   php bin/sams backups                    Vorhandene Backups auflisten
  *   php bin/sams restore <datei>            Backup einspielen (überschreibt die Datenbank!)
@@ -108,6 +109,18 @@ switch ($cmd) {
         audit('user.password_reset', 'user', (int) $u['id'], $u['username'] . ' – über Kommandozeile');
         $out("Einmalpasswort für {$u['username']}: $pw");
         $out('Konto entsperrt, 2FA zurückgesetzt. Beim Login muss ein neues Passwort festgelegt werden.');
+        break;
+
+    case 'twofa':
+        $m = $args[0] ?? '';
+        if ($m !== '' && !isset(TWOFA_MODES[$m])) {
+            $out('Mögliche Werte: ' . implode(', ', array_keys(TWOFA_MODES)));
+            exit(1);
+        }
+        if ($m !== '') {
+            twofa_set_mode($m);
+        }
+        $out('Zwei-Faktor-Anmeldung: ' . TWOFA_MODES[twofa_mode()][0]);
         break;
 
     case 'backup':

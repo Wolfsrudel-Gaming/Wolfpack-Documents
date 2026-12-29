@@ -19,6 +19,7 @@ const NOTIFY_KINDS = [
     'wanted'    => 'Fahndung',
     'request'   => 'Behördenanfragen',
     'forensics' => 'IT-Forensik',
+    'security'  => 'Sicherheit des Portals',
     'integration' => 'Meldungen aus angebundenen Skripten',
 ];
 
