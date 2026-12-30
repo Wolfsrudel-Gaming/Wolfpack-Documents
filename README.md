@@ -372,6 +372,11 @@ docs/                Konzept
 
 ## Hinweis
 
+**Pflichtangaben:** Der Vertrag für FiveM-Betreiber (Creator Platform License Agreement, Abschnitt 2.3) verlangt auf jeder
+Webseite zu einem Server eine gültige Kontakt-E-Mail und den Hinweis, dass Rockstar Games den Server nicht genehmigt, sponsert
+oder unterstützt. Beides pflegt der Hauptadministrator unter *Einstellungen → Pflichtangaben zum FiveM-Server*. Der Hinweis steht
+auf Anmeldung, Bürgerportal, Echtheitsprüfung, Freigaben, in der Statusleiste und auf `legal.php`.
+
 Fiktives System für Roleplay-Zwecke. Alle Einrichtungen, Kennungen und Formularnummern sind frei erfunden;
 die Dokumente sind nicht für reale Verwendung bestimmt.
 

@@ -338,7 +338,7 @@ table.items td:last-child { width: 30px; }
 /* ---------- Anmeldung & Echtheitsprüfung ---------- */
 body.no-nav { background: radial-gradient(circle at 30% 20%, var(--nav-hover), var(--nav-dark)); min-height: 100vh; }
 body.no-nav.page-install, body.verify-page { background: var(--bg); }
-.login-wrap { min-height: 92vh; display: grid; place-items: center; }
+.login-wrap { min-height: 86vh; display: grid; place-items: center; }
 .login { width: 380px; max-width: 100%; padding: 0; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
 .login .login-head { display: flex; gap: .7rem; align-items: center; padding: .9rem 1.1rem; background: linear-gradient(var(--nav), var(--nav-dark)); color: #fff; border-bottom: 2px solid var(--primary); }
 .login .login-head img { width: 40px; height: 40px; border-radius: 50%; background: #fff; object-fit: contain; }
@@ -555,6 +555,12 @@ body.portal { background: var(--bg); }
 .discord-btn { background: #5865f2 !important; border-color: #4752c4 !important; font-size: 1.05rem; padding: .6rem 1.4rem; }
 .link-code { font-family: ui-monospace, monospace; font-size: 2rem; font-weight: 700; letter-spacing: .15em; text-align: center; padding: .6rem; border: 2px dashed var(--primary); border-radius: var(--radius); color: var(--primary); background: var(--primary-soft); margin: .5rem 0; }
 .portal-reply { margin-top: .3rem; padding: .35rem .5rem; background: var(--primary-soft); border-radius: var(--radius); font-size: .9rem; }
+.legal-note { text-align: center; color: var(--muted); font-size: .78rem; padding: 1rem; display: grid; gap: .2rem; justify-items: center; }
+.legal-note strong { font-weight: 600; letter-spacing: .02em; }
+.legal-big { font-weight: 700; padding: .8rem 1rem; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 4px; }
+body.no-nav:not(.verify-page) .main + .legal-note { color: #c6d1dc; }
+body.no-nav:not(.verify-page) .main + .legal-note a { color: #fff; }
+.sb-legal { font-size: .7rem; color: #5b6874; max-width: 46vw; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; line-height: var(--status-h); }
 .portal-foot { text-align: center; color: var(--muted); font-size: .8rem; padding: 1.5rem 1rem; }
 .text-ok { color: var(--success); }
 .page-tabs { margin-bottom: 12px; }

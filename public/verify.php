@@ -80,6 +80,7 @@ $states = [
         <?php endif; ?>
     </div>
     <p class="center muted small">Rückfragen: <?= e(org('phone')) ?> · <?= e(org('email')) ?></p>
+    <?= legal_footer() ?>
 </main>
 </body>
 </html>

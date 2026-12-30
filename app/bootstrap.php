@@ -41,6 +41,7 @@ require __DIR__ . '/identity.php';
 require __DIR__ . '/identity_faces.php';
 require __DIR__ . '/custom_types.php';
 require __DIR__ . '/i18n.php';
+require __DIR__ . '/legal.php';
 require __DIR__ . '/locations.php';
 require __DIR__ . '/render.php';
 require __DIR__ . '/icons.php';

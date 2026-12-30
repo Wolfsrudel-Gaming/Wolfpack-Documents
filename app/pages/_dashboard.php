@@ -19,6 +19,10 @@
 </div>
 <?php endforeach; ?>
 
+<?php if (!empty($me['is_superadmin']) && !legal_complete()): ?>
+<div class="flash warn">Die Regeln von FiveM verlangen auf Webseiten zu einem Server eine Kontakt-E-Mail und den Servernamen. <a href="<?= e(url('settings')) ?>#legal">Jetzt eintragen</a></div>
+<?php endif; ?>
+
 <?php if (empty($me['signature'])): ?>
 <div class="flash warn">Sie haben noch keine Unterschrift hinterlegt. <a href="<?= e(url('profile')) ?>">Jetzt im Profil unterschreiben</a> – sie wird auf allen Dokumenten gedruckt.</div>
 <?php endif; ?>

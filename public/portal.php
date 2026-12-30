@@ -316,5 +316,6 @@ if (!isset($tabs[$page])) {
 <?php endif; ?>
 </main>
 <footer class="portal-foot"><?= e(org('org_name')) ?> · <?= e(org('org_street')) ?>, <?= e(org('org_city')) ?> · <a href="verify.php">Echtheitsprüfung</a></footer>
+<?= legal_footer() ?>
 </body>
 </html>

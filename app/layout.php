@@ -148,9 +148,12 @@ $active = $activeMap[$current] ?? $current;
     <span class="sb-item"><?= icon('user') ?><?= e($user['username']) ?> · <?= e(user_rank_name($user)) ?></span>
     <span class="sb-item hide-sm"><?= e(org('org_name')) ?></span>
     <span class="sb-spacer"></span>
+    <a class="sb-item sb-legal hide-sm" href="legal.php" target="_blank" title="<?= e(legal_notice()) ?>"><?= e(legal_notice()) ?></a>
     <span class="sb-item hide-sm"><?= e(version_label()) ?></span>
     <span class="sb-item"><?= icon('clock') ?><span data-clock><?= e(date('d.m.Y H:i')) ?></span></span>
 </footer>
+<?php else: ?>
+<?= legal_footer() ?>
 <?php endif; ?>
 <?= datalist_html() ?>
 <script src="assets/js/app.js?v=<?= e(SAMS_VERSION) ?>"></script>

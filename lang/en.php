@@ -22,4 +22,5 @@ return [
     'Passwort vergessen? Deine Leitung kann es zurücksetzen.' => 'Forgot your password? Your supervisor can reset it.',
     'Gib den 6-stelligen Code aus deiner Authenticator-App ein. Ohne Handy kannst du einen Wiederherstellungscode verwenden.' => 'Enter the 6-digit code from your authenticator app. Without your phone you can use a recovery code.',
     'Bestätigungscode' => 'Verification code', 'Bestätigen' => 'Confirm', 'Abbrechen' => 'Cancel', 'Dokument prüfen' => 'Verify document',
+    'Rechtliches' => 'Legal', 'Kontakt' => 'Contact', 'Zur Anmeldung' => 'Go to sign-in',
 ];

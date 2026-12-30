@@ -106,6 +106,10 @@ $keys = [
 // Weitere Fraktionen pflegen nur ihre eigenen Angaben; systemweite Einstellungen bleiben der Hauptfraktion vorbehalten
 // Übergeordnete Verwaltung: nur für den Hauptadministrator (gilt für alle Dokumente, die er ausstellt)
 if (!empty(current_user()['is_superadmin'])) {
+    $keys['Pflichtangaben zum FiveM-Server (öffentlich sichtbar)'] = [
+        'legal_server_name' => ['Name des Spielservers', ''],
+        'legal_email'       => ['Kontakt-E-Mail des Betreibers (echte Adresse, für alle sichtbar)', ''],
+    ];
     $keys['Portal (alle Fraktionen)'] = [
         'doc_region' => ['Gestaltung der Dokumente (deutsche Vordrucke oder US-Gestaltung; bereits ausgestellte Dokumente bleiben unverändert)', 'de', 'select', DOC_REGIONS],
         'doc_lang'   => ['Sprache der Dokumente (Beschriftungen in Eingabemaske und Ausdruck)', 'de', 'select', DOC_LANGS],
@@ -152,6 +156,10 @@ if (is_post()) {
             }
             if ($k === 'doc_lang' && !isset(DOC_LANGS[$v])) {
                 $v = 'de';
+            }
+            if ($k === 'legal_email' && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) {
+                flash('error', 'Kontakt-E-Mail: „' . $v . '“ ist keine gültige Adresse und wurde nicht gespeichert.');
+                continue;
             }
             if ($k === 'session_idle_minutes') {
                 $v = (string) max(0, min(1440, (int) $v));
@@ -220,7 +228,7 @@ ob_start(); ?>
 <form method="post" enctype="multipart/form-data" class="card form-grid">
     <?= csrf_field() ?>
     <?php foreach ($keys as $group => $items): ?>
-        <h3 class="form-heading"><?= e($group) ?></h3>
+        <h3 class="form-heading"<?= isset($items['legal_email']) ? ' id="legal"' : '' ?>><?= e($group) ?></h3>
         <?php foreach ($items as $k => $def): [$label, $placeholder] = $def; ?>
             <?php if (($def[2] ?? '') === 'select'): ?>
                 <div class="field w-half"><label><?= e($label) ?></label><select name="<?= e($k) ?>"><?php foreach ($def[3] as $ov => $ol): ?><option value="<?= e($ov) ?>"<?= selected($ov, setting($k, $placeholder)) ?>><?= e($ol) ?></option><?php endforeach; ?></select></div>
