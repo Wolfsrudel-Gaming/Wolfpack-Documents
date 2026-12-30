@@ -138,3 +138,27 @@ function portal_open_count(): int
     }
     return $n;
 }
+
+// ------------------------------------------------- Antworten (Webseite und Andockstelle)
+
+/** Terminanfrage beantworten ($status: confirmed, declined, done); der Bürger bekommt eine Discord-Nachricht. */
+function portal_answer_appointment(array $a, string $status, ?string $when, string $location, string $note, ?int $userId): void
+{
+    update('appointments', (int) $a['id'], ['status' => $status, 'scheduled_at' => $when ?? $a['scheduled_at'], 'location' => $location ?: $a['location'],
+        'staff_note' => $note ?: $a['staff_note'], 'handled_by' => $userId, 'handled_at' => now()]);
+    $cit = one('SELECT discord_id FROM citizens WHERE id = ?', [$a['citizen_id']]);
+    if ($cit && in_array($status, ['confirmed', 'declined'], true)) {
+        notify_dm((string) $cit['discord_id'], $status === 'confirmed'
+            ? 'Dein Termin beim ' . org('org_short') . ' (' . $a['kind'] . ') ist bestätigt: ' . fmt_datetime($when ?? $a['scheduled_at']) . ($location !== '' ? ', ' . $location : '') . ($note !== '' ? '. Hinweis: ' . $note : '')
+            : 'Deine Terminanfrage beim ' . org('org_short') . ' (' . $a['kind'] . ') wurde leider abgelehnt.' . ($note !== '' ? ' Hinweis: ' . $note : ''));
+    }
+}
+
+/** Bewerbung bearbeiten ($status: new, invited, accepted, rejected). */
+function portal_answer_application(array $ap, string $status, string $note, ?int $userId): void
+{
+    update('applications', (int) $ap['id'], ['status' => $status, 'staff_note' => $note !== '' ? $note : $ap['staff_note'], 'handled_by' => $userId, 'handled_at' => now()]);
+    if ($status !== $ap['status'] && $status !== 'new' && ($cit = one('SELECT discord_id FROM citizens WHERE id = ?', [$ap['citizen_id']]))) {
+        notify_dm((string) $cit['discord_id'], 'Neuigkeiten zu deiner Bewerbung beim ' . org('org_short') . ': ' . PORTAL_STATUS[$status][1] . '. Details im Bürgerportal' . (web_link('portal.php?page=apply', ': ') ?: '.'));
+    }
+}

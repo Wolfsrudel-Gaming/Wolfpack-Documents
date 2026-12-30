@@ -58,13 +58,16 @@ function notify_patient_dm(?int $patientId, string $text): void
 
 function discord_enqueue(string $kind, string $target, array $payload): void
 {
+    if (is_silent()) {
+        return;
+    }
     try {
         insert('discord_queue', ['kind' => $kind, 'target' => $target, 'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE), 'created_at' => now()]);
     } catch (PDOException $e) {
         return; // vor der Migration
     }
     static $registered = false;
-    if (!$registered && PHP_SAPI !== 'cli') {
+    if (!$registered && PHP_SAPI !== 'cli' && !host_mode()) { // im Spielserver sendet der Zeitplan, damit keine Seite auf Discord wartet
         $registered = true;
         register_shutdown_function(function () {
             if (function_exists('fastcgi_finish_request')) {
@@ -85,6 +88,9 @@ function discord_flush(int $limit = 50): int
         if ($m['kind'] === 'webhook') {
             [$st] = discord_http('POST', $m['target'], ['Content-Type: application/json'], json_encode($payload), 4);
             $error = $st >= 200 && $st < 300 ? '' : 'HTTP ' . $st;
+            if ($st === 0 && host_mode()) {
+                break; // Discord nicht erreichbar: beim nächsten Durchlauf erneut, statt je Nachricht zu warten
+            }
         } elseif ($m['kind'] === 'dm') {
             $auth = ['Authorization: Bot ' . cfg('discord.bot_token', ''), 'Content-Type: application/json'];
             [$st, $ch] = discord_http('POST', 'https://discord.com/api/v10/users/@me/channels', $auth, json_encode(['recipient_id' => $m['target']]), 4);

@@ -9,6 +9,7 @@ defined('SAMS_ROOT') || exit;
 
 const AIRCRAFT_STATUS = ['ok' => ['green', 'einsatzbereit'], 'maintenance' => ['orange', 'in Wartung'], 'defect' => ['red', 'außer Dienst']];
 const AIRCRAFT_KINDS = ['Hubschrauber', 'Flugzeug', 'Drohne'];
+const FLIGHT_STATUS = ['planned' => ['blue', 'angemeldet'], 'active' => ['orange', 'in der Luft'], 'landed' => ['green', 'gelandet'], 'cancelled' => ['grey', 'abgesagt']];
 
 function minutes_hm(int $min): string
 {
@@ -31,6 +32,62 @@ function flight_log(array $ac, array $f): int
         notify_users_with('flightlog.manage', 'flightlog', 'Wartung fällig: ' . $ac['callsign'] . ' (' . minutes_hm($total) . ' Betriebszeit)', url('flightlog'));
     }
     return $id;
+}
+
+// ------------------------------------------------------------ Angemeldete Flüge (Flugplan → in der Luft → gelandet)
+
+/** Offene Anmeldung zu einem Luftfahrzeug der Flotte oder einer Kennung (auch private Luftfahrzeuge). */
+function flight_plan_open(?array $ac, string $registration): ?array
+{
+    return one("SELECT * FROM flight_plans WHERE status IN ('planned', 'active') AND " . ($ac ? 'aircraft_id = ' . (int) $ac['id'] : "registration <> '' AND LOWER(registration) = LOWER(?)") . ' AND ' . fw() . " ORDER BY status = 'active' DESC, id LIMIT 1",
+        $ac ? [] : [$registration]);
+}
+
+/** Warum ein Luftfahrzeug nicht starten darf, oder ''. */
+function aircraft_problem(array $ac): string
+{
+    return match (true) {
+        !$ac['active'] => $ac['callsign'] . ' ist außer Betrieb genommen.',
+        $ac['status'] !== 'ok' => $ac['callsign'] . ' ist nicht einsatzbereit (' . (AIRCRAFT_STATUS[$ac['status']][1] ?? $ac['status']) . ').',
+        default => '',
+    };
+}
+
+/** Flug anmelden. $ac = Luftfahrzeug der Flotte oder null (privat, dann steht die Kennung in $row). */
+function flight_plan_create(?array $ac, array $row, ?int $userId): int
+{
+    if ($ac) {
+        $row = ['aircraft_id' => (int) $ac['id'], 'callsign' => (string) $ac['callsign'], 'registration' => (string) $ac['registration']] + $row;
+    }
+    return insert('flight_plans', $row + ['status' => 'planned', 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+}
+
+function flight_plan_start(array $plan): void
+{
+    update('flight_plans', (int) $plan['id'], ['status' => 'active', 'started_at' => now(), 'updated_at' => now()]);
+}
+
+/** Landung: Flugzeit aus Start und Landung (oder angegeben); Luftfahrzeuge der Flotte bekommen den Flug ins Flugbuch. Gibt die Flugzeit zurück. */
+function flight_plan_land(array $plan, array $in, ?int $userId): int
+{
+    $start = $plan['started_at'] ?: $plan['departure_at'] ?: now();
+    $minutes = (int) ($in['minutes'] ?? 0) ?: (int) max(1, ceil((time() - strtotime((string) $start)) / 60));
+    $minutes = min(1440, $minutes);
+    $row = ['status' => 'landed', 'started_at' => $plan['started_at'] ?: date('Y-m-d H:i:s', time() - $minutes * 60), 'ended_at' => now(), 'minutes' => $minutes, 'winch_ops' => max(0, (int) ($in['winch_ops'] ?? 0)),
+        'landings' => max(0, (int) ($in['landings'] ?? 1)), 'end_place' => ($in['end_place'] ?? '') !== '' ? $in['end_place'] : (string) $plan['end_place'], 'updated_at' => now()]
+        + (($in['note'] ?? '') !== '' ? ['note' => $in['note']] : []);
+    if ($plan['aircraft_id'] && ($ac = one('SELECT * FROM aircraft WHERE id = ?', [(int) $plan['aircraft_id']]))) {
+        $row['flight_id'] = flight_log($ac, ['flown_on' => substr((string) $row['started_at'], 0, 10), 'pilot_id' => $plan['pilot_id'] ? (int) $plan['pilot_id'] : null,
+            'crew' => mb_substr(trim(($plan['pilot_id'] || $plan['pilot_name'] === '' ? '' : 'Pilot/in: ' . $plan['pilot_name'] . ($plan['crew'] !== '' ? ', ' : '')) . $plan['crew']), 0, 190), 'mission' => (string) $plan['mission'],
+            'start_place' => (string) $plan['start_place'], 'end_place' => $row['end_place'], 'minutes' => $minutes, 'winch_ops' => $row['winch_ops'], 'landings' => $row['landings'], 'recorded_by' => $userId]);
+    }
+    update('flight_plans', (int) $plan['id'], $row);
+    return $minutes;
+}
+
+function flight_plan_cancel(array $plan, string $note): void
+{
+    update('flight_plans', (int) $plan['id'], ['status' => 'cancelled', 'ended_at' => now(), 'note' => mb_substr($note, 0, 190), 'updated_at' => now()]);
 }
 
 /** Nach dem Ausstellen eines Flugberichts: Flug ins Flugbuch (Pilot/in = ausstellende Person). */

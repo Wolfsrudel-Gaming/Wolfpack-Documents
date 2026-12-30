@@ -33,7 +33,13 @@ function game_global(): array
         'sky' => game_setting('ingame_sky', '0') === '1',
         'sky_death' => game_setting('ingame_sky', '0') === '1' && game_setting('ingame_sky_death', '1') === '1',
         'sky_meds' => game_setting('ingame_sky', '0') === '1' && game_setting('ingame_sky_meds', '1') === '1',
-        // Leitstelle tetrascript (tetra-core): FMS-Status und Einsätze über die Brücke in sams_tablet
+        // Pug Development (Polizei-Paket) und Andockstelle für Medic-Skripte (z. B. Pug Ambulance Job) – Vorgabe aus
+        'pug' => ['enabled' => $pug = game_setting('ingame_pug', '0') === '1'] + array_map(fn($d) => $pug && $d === '1', [
+            'dispatch' => game_setting('ingame_pug_dispatch', '1'), 'prison' => game_setting('ingame_pug_prison', '1'), 'wanted' => game_setting('ingame_pug_wanted', '1'),
+            'info' => game_setting('ingame_pug_info', '1'), 'duty' => game_setting('ingame_pug_duty', '0'),
+        ]),
+        'medic' => game_setting('ingame_medic', '0') === '1',
+        // Leitstelle tetrascript (tetra-core): FMS-Status und Einsätze über die Brücke in document_tablet
         'tetra' => game_setting('ingame_tetra', '0') === '1',
         'tetra_poll' => max(10, min(300, (int) game_setting('ingame_tetra_poll', '20'))),
         // mit tetra-core ab Schnittstelle 2: FMS-Status bei Dienstbeginn/-ende setzen (leer = nicht), Objektpläne als POI
@@ -74,7 +80,7 @@ function game_config(): array
     }
     $srv = current_game_server();
     return ['ok' => true] + game_global() + ['server' => ['id' => (int) ($srv['id'] ?? 0), 'name' => (string) ($srv['name'] ?? '')], 'factions' => $factions,
-        'forgery' => function_exists('forgery_config') ? forgery_config() : ['enabled' => false]];
+        'forgery' => forgery_config(), 'hack' => hack_config()];
 }
 
 // ------------------------------------------------------------ Rechnungen
@@ -215,6 +221,9 @@ function game_bill_result(int $id, string $result, int $esxId = 0, string $error
         return ['ok' => false, 'error' => 'Spiel-Rechnung nicht gefunden.'];
     }
     $doc = one('SELECT * FROM documents WHERE id = ?', [$b['document_id']]);
+    if (!$doc) {
+        return ['ok' => false, 'error' => 'Das Dokument zu dieser Rechnung gibt es nicht mehr.'];
+    }
     set_faction_context((int) $b['faction_id']);
     // cancelled aus sent: Rechnung wurde im Spiel (z. B. in Sky Billing) storniert
     $allowed = ['sent' => ['pending'], 'failed' => ['pending'], 'paid' => ['sent', 'cancel'], 'cancelled' => ['cancel', 'sent']];

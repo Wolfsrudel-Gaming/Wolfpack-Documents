@@ -2,7 +2,7 @@
 
 Webbasiertes Dokumenten- und Aktensystem für FiveM-Roleplay-Server: Rettungsdienst (z. B. **San Andreas Medical Services – SAMS**), Polizei, Justiz, Feuerwehr, Behörden und Kanzleien in einem Portal.
 
-> Technische Namen bleiben aus Kompatibilitätsgründen gleich: Resource `sams_tablet`, Convars `sams_url`/`sams_api_key`, Items `sams_document`/`sams_tablet`, Kommandozeile `bin/sams`.
+> Die FiveM-Resource und das Tablet-Item heißen seit Version 1.52 `document_tablet` (vorher `sams_tablet`, der alte Name gilt weiter). Die übrigen technischen Namen bleiben gleich: Convars `sams_url`/`sams_api_key`, Item `sams_document`, Ereignisse `sams:…`, Kommandozeile `bin/sams`.
 Medics und Ärzt/innen führen Patientenakten und stellen Dokumente aus, die wie echte deutsche Praxis- und Klinikdokumente
 aussehen: Vordrucke in Originalfarben, Briefkopf nach DIN 5008 mit Falz- und Lochmarken, Arztstempel und Dienstsiegel
 mit Tinteneffekt, handschriftliche Unterschrift, Barcode und QR-Code zur Echtheitsprüfung.
@@ -10,6 +10,7 @@ mit Tinteneffekt, handschriftliche Unterschrift, Barcode und QR-Code zur Echthei
 - **PHP 8.2+** und **MySQL/MariaDB**, keine Frameworks, keine Build-Schritte
 - Betrieb auf einem Linux-Server, wahlweise mit **Docker** oder klassisch mit nginx + PHP-FPM
 - **Auto-Update:** Ein neuer Stand auf GitHub ist nach spätestens ~2 Minuten auf dem Server aktiv (inkl. Backup, Datenbank-Migration und automatischem Zurücksetzen bei Fehlern)
+- **Auch ohne Webseite:** Auf Wunsch läuft das ganze System in der Resource [`document_system`](fivem/document_system/README.md) direkt im FiveM-Server
 - Konzept und Etappenplan: [`docs/KONZEPT.md`](docs/KONZEPT.md)
 
 ## Dokumentarten
@@ -102,19 +103,21 @@ Personaldokumente (Kürzel DA–AV) beziehen sich auf ein Personalkonto statt au
 - **Personalverwaltung**: Konten werden von Admin/Chiefs angelegt, das System erzeugt ein Startpasswort, das beim ersten Login geändert werden muss. Passwort zurücksetzen, Konto sperren (mit Grund), alle Sitzungen beenden, 2FA zurücksetzen, Verlauf aller Änderungen
 - **Ränge & Rechte**: frei anlegbare Ränge mit Rangstufe und einzelnen Rechten (über 40, z. B. pro Dokumentart). Hierarchie-Regel: Man verwaltet nur Konten und Ränge unterhalb der eigenen Stufe und vergibt nur Rechte, die man selbst hat. Optional „nur Personal der eigenen Abteilungen verwalten“
 - **Abteilungen & Qualifikationen**: frei anlegbar, eine Person kann mehreren Abteilungen angehören; Dienstnummern werden manuell vergeben
-- **Sicherheit**: Zwei-Faktor-Anmeldung per Authenticator-App (Pflicht pro Rang einstellbar, Standard für die Leitung) mit Wiederherstellungscodes, Sperre nach 5 Fehlversuchen
+- **Sicherheit**: Zwei-Faktor-Anmeldung per Authenticator-App (Pflicht pro Rang einstellbar, Standard für die Leitung; der Hauptadministrator schaltet sie im Profil unter *2FA* zentral für alle aus, auf freiwillig, nach Rang oder auf Pflicht) mit Wiederherstellungscodes, Sperre nach 5 Fehlversuchen
 - **Unterschrift** einmalig im Profil mit Maus/Stift/Finger zeichnen; Arztstempel wird automatisch aus Name,
   Fachrichtung und Arzt-Nr. erzeugt
 - **Zugriffsprotokoll**: wer hat wann welche Akte geöffnet, welches Dokument ausgestellt oder storniert
 - **Einstellungen**: Name, Adresse, Logo, IK-Nummer, BSNR, Bankverbindung, Siegel-Umschrift, Währung, Nummernpräfix
 - Vorschlagslisten für ICD-10-Diagnosen, Medikamente, Fachrichtungen und Leistungen
 - **Sky Ambulance** (optional, *Einstellungen → Spielserver*): Vitalwerte des Patienten (RR, HF, SpO₂, BZ, Herzstillstand) per `/akte` → „Vitalwerte übernehmen“ in den Vitalverlauf der Akte, Einsatzprotokoll wird damit vorbelegt; „Behandeln“ öffnet die Sky-Behandlung; Zusammenbruch und Wiederbelebung landen automatisch als Akteneintrag; Medikamentengabe aus Sky bucht Bestand/BtM-Buch mit Patient; Rechnungen wahlweise über **Sky Billing** statt esx_billing
+- **Pug Development** (optional, *Einstellungen → Spielserver*): Haft, Entlassung und Ausbruch aus Pug Prison in Haftbuch, Akte und Fahndung; Fälscher-Alarm als Einsatz im Pug MDT; Haftbefehl, Bewährung und Punkte bei `/akte`; Dienst auf Wunsch aus dem Pug MDT
+- **Medic-Skripte** (optional, z. B. Pug Ambulance Job): Bewusstlosigkeit und Wiederbelebung über die offenen ESX- bzw. qb-ambulancejob-Ereignisse; Behandlung, Medikamente und Vitalwerte über Exports von `document_tablet`
 - **Unterschriften im Spiel (IC)**: Unterschriftsfelder (z. B. betroffene Person, Patient/in, Mandant/in) beim Ausstellen leer lassen, das Dokument drucken – auf dem Klemmbrett „✍ Unterschreiben“ mit der Maus. Auch wem das Blatt gezeigt wird, kann unterschreiben. Jede Unterschrift wird sofort mit Name (aus ESX), Zeitpunkt und Spieler protokolliert und ist endgültig; sind alle Felder unterschrieben, wird das Dokument automatisch **abgeschlossen** (Prüfsumme, keine Änderung mehr möglich, Echtheitsprüfung zeigt „unverändert“). Manuell abschließen (z. B. „Unterschrift verweigert“) kann, wer das Blatt besitzt, bzw. im System die ausstellende Person oder die Leitung. Alternativ im Tablet unterschreiben lassen. Dokumente ohne Unterschriftsfeld bekommen eine Empfangsbestätigung als Zusatzblatt
 - **Im Spiel**: eigenes Tablet, Drucker in der Spielwelt, gedruckte Dokumente als Item (ansehen, zeigen, weitergeben) – siehe unten
 - **ESX-Anbindung** (*Einstellungen → Spielserver*): Rechnungen und Bußgelder per Knopf „Ins Spiel senden“ an esx_billing (Zahlung geht auf das Society-Konto der Fraktion und wird im System automatisch verbucht), `/akte` am nächsten Spieler mit Kurzfassung (Allergien, Blutgruppe, Hinweise, offene Fälle) und Akte direkt im Tablet – neue Akten übernehmen Bürger-ID, Name, Geburtsdatum und Geschlecht aus ESX. Society-Konten, Jobs, Befehlsnamen, Schalter und der Umfang (Module) jeder Fraktion werden im Websystem eingestellt
 - **Dokument-Gestaltung und -Sprache** (*Einstellungen → Portal*, nur Hauptadministrator, zwei getrennte Schalter): Gestaltung „Deutschland“ (DIN-Vordrucke) oder „USA“ (US Letter, eigene US-Formulare je Dokumentart mit Formularnummer, Revisionsstand, nummerierten Feldern, Gerichts-Rubrum auf Schriftsatzpapier, Patientenetikett, Verteilerzeile, Miranda-/Eid-/Hinweisblöcken; MM/DD/YYYY und $1,234.56) und Sprache „Deutsch“ oder „Englisch“ (Übersetzungen in `lang/doc_en/`). Zusätzliche US-Dokumente (Citation, Miranda Waiver, Use of Force, DUI, Subpoena, Plea Agreement, DNR/POLST, HIPAA …). Ausgestellte Dokumente behalten Gestaltung und Sprache. Gestaltung je Art: `app/us_layouts/`, Bausteine: `app/render_us.php`
 - **JSON-API** für FiveM-Resourcen
-- **Andock-Schnittstelle** für eigene Skripte (*Administration → Schnittstellen*): Schlüssel mit Rechten und Fraktionen, Abfragen (Person, Fahndung, Dokumente, Dienst, Gesetze), Schreiben (Akteneintrag, Meldung, Anfrage, Fahndung), Ereignisse per Abfrage oder signiertem Webhook; im Spiel als Exports von `sams_tablet` – siehe [`docs/API.md`](docs/API.md)
+- **Andock-Schnittstelle** für eigene Skripte (*Administration → Schnittstellen*): über 100 Aufrufe für alle Bereiche: ein- und ausstempeln, Personal verwalten, Dienstplan, Akten und Vorgänge schreiben, Dokumente und Rechnungen ausstellen, Fahrzeuge, Flugzeuge und Flüge anmelden, Lizenzen, Haft, Asservaten, Gericht, Geräte, Bestand, Einsätze. Schlüssel mit Rechten und Fraktionen, Ereignisse per Abfrage oder signiertem Webhook, im Spiel als Exports von `document_tablet` – siehe [`docs/API.md`](docs/API.md)
 
 ## Installation
 
@@ -236,9 +239,11 @@ php bin/sams status                  Version, Datenbank, offene Migrationen, let
 php bin/sams migrate                 Datenbank-Migrationen ausführen
 php bin/sams create-admin [name]     Hauptadministrator anlegen
 php bin/sams reset-password <name>   Notfall: Einmalpasswort setzen, Sperre und 2FA aufheben
+php bin/sams twofa off|optional|ranks|all  Zwei-Faktor-Anmeldung für alle umstellen (Notfall: off)
 php bin/sams backup [tag]            Backup erstellen        php bin/sams backups   Backups auflisten
 php bin/sams restore <datei>         Backup einspielen
 php bin/sams maintenance on|off      Wartungsmodus
+php bin/sams export-ingame [ordner]  Umzug in den Betrieb ohne Webseite (Archiv in storage/export/)
 bin/update.sh [--force]              Update sofort ausführen
 ```
 
@@ -250,9 +255,21 @@ Täglich um 04:30 (`sams-backup.timer`) und vor jedem Update. Aufbewahrung: `BAC
 
 ### Im Spiel: Tablet, Drucker und Dokument-Items
 
-Die FiveM-Resource [`fivem/sams_tablet`](fivem/sams_tablet) bringt das System ins Spiel: Anmeldung im Tablet mit den normalen Zugangsdaten, Drucker in der Spielwelt (Verwaltung im Tablet per „Aktuelle Position übernehmen“), Druckaufträge, die am Drucker als ox_inventory-Item abgeholt werden, und Dokument-Items zum Ansehen (Klemmbrett-Animation), Zeigen und Weitergeben. Installation und Einstellungen: [`fivem/sams_tablet/README.md`](fivem/sams_tablet/README.md).
+Die FiveM-Resource [`fivem/document_tablet`](fivem/document_tablet) bringt das System ins Spiel: Anmeldung im Tablet mit den normalen Zugangsdaten, Drucker in der Spielwelt (Verwaltung im Tablet per „Aktuelle Position übernehmen“), Druckaufträge, die am Drucker als ox_inventory-Item abgeholt werden, und Dokument-Items zum Ansehen (Klemmbrett-Animation), Zeigen und Weitergeben. Installation und Einstellungen: [`fivem/document_tablet/README.md`](fivem/document_tablet/README.md).
 
 Voraussetzung ist HTTPS für das Websystem (das Einrichtungsskript richtet es ein), da das Tablet die Seite einbettet.
+
+### Betrieb ohne Webseite (optional)
+
+Statt auf einem Webserver kann das System komplett im FiveM-Server laufen: Resource `document_system` neben `document_tablet`, `set sams_url "local"`. Nichts ist von außen erreichbar. Der Betrieb mit Webseite bleibt die Vorgabe und ändert sich dadurch nicht.
+
+```bash
+bin/ingame/build                   # baut dist/document_system und dist/document_tablet (braucht npm)
+php bin/sams export-ingame         # Umzug: Datenbank und Dateien der Webseite als Archiv
+node tests/ingame/run.js           # Test im nachgestellten Spielserver (braucht Playwright)
+```
+
+Einrichtung, Umzug und Unterschiede: [`fivem/document_system/README.md`](fivem/document_system/README.md).
 
 ### API für FiveM-Resourcen
 
@@ -260,7 +277,26 @@ In der `.env` steht `API_KEY` (leer = API deaktiviert). Den Schlüssel nur serve
 
 ### Fälschungen (optional)
 
-Unter *Administration → Fälschungen* (nur Hauptadministrator, Vorgabe aus) lassen sich geheime **Fälscherwerkstätten** für das Spiel anlegen. Mit Material, einem echten Original als Vorlage, Geschicklichkeitsprüfungen, Arbeitszeit, Abklingzeit und Alarm-Risiko können Kriminelle dort Dokumente nachmachen. Fälschungen stehen nicht in der Dokumentenliste: Ihr Prüfcode existiert nicht, die **Echtheitsprüfung schlägt fehl**. Schlechte Fälschungen haben zusätzlich sichtbare Mängel; echte Dokumente tragen dafür als Sicherheitsmerkmal eine Mikroschrift am unteren Rand. Die Administration sieht alle Fälschungen (Werkstatt, Spieler, Qualität, wie oft der Code geprüft wurde). Details zur Spielseite: `fivem/sams_tablet/README.md`.
+Unter *Administration → Fälschungen* (nur Hauptadministrator, Vorgabe aus) lassen sich geheime **Fälscherwerkstätten** für das Spiel anlegen. Mit Material und echten Originalen als Vorlage (Anzahl je Stufe einstellbar) stellen Kriminelle Dokumente dort an einer **Werkbank** von Hand her: Papier aussuchen, Farbe mischen, drucken, Lichtbild einsetzen, stempeln, Unterschrift nachziehen, Folie aufziehen, laminieren, zuschneiden. Dazu kommen Abklingzeit und Alarm-Risiko. Jede Spielfigur sammelt **Erfahrung**: Wer sich hocharbeitet, bekommt einen Ausweis eher hin als ein Anfänger. Wie schwer das ist, regeln vier **Schwierigkeitsstufen** mit eigenen Hürden: Jede Dokumentart bekommt eine Stufe oder ist nicht fälschbar – ein Brief ist leicht, ein Ausweis am schwersten. Eigene Crime-Skripte legen Fälschungen über die Andockstelle an (`docs/API.md`, Abschnitt 6). Fälschungen stehen nicht in der Dokumentenliste: Ihr Prüfcode existiert nicht, die **Echtheitsprüfung schlägt fehl**. Was bei der Handarbeit schiefgeht, bleibt auf dem Blatt sichtbar; echte Dokumente tragen dafür als Sicherheitsmerkmal eine Mikroschrift am unteren Rand. Die Administration sieht alle Fälschungen (Werkstatt, Spieler, Qualität, wie oft der Code geprüft wurde). Details zur Spielseite: `fivem/document_tablet/README.md`.
+
+### Systemeinbrüche und IT-Forensik (optional)
+
+Unter *Administration → Systemeinbrüche* (nur Hauptadministrator, Vorgabe aus) lassen sich geheime **Hacking-PCs** anlegen. Mit Gegenständen und einem echten Dienstausweis der Behörde wählt sich ein Spieler ins Behördennetz ein und muss vier Sicherheitsstufen überwinden. Zeit und Fehler treiben die Rückverfolgung. Ab einer einstellbaren Schwelle bekommt die Polizei einen Hinweis, bei 100 % den Anschluss.
+
+- **Terminal:** Der Spieler arbeitet in einer Kommandozeile mit eigenem Dateisystem und Befehlen wie `nmap`, `curl`, `grep`, `xxd`, `crack` und `ssh`. In einem Editor schreibt er eigene Skripte in **gx**, einer kleinen Sprache nach dem Vorbild von Python. Alles ist simuliert: Kein Befehl, keine Abfrage und kein Skript läuft wirklich auf dem Server.
+  1. **Firewall:** im öffentlichen Netz das vergessene Regelwerk finden und die eine Verbindung herauslesen, die durchkommt.
+  2. **Zugangscode:** auf der Freigabe das richtige Konto und die Bauweise seines Kennworts herausfinden, den Rest probiert `crack`.
+  3. **Speicherabbild:** in einem Hexdump einer verketteten Liste folgen und die gültige root-Sitzung übernehmen.
+  4. **Hauptschlüssel:** zu einem Verschlüsselungsskript die Umkehrung schreiben.
+
+  Die Aufgaben entstehen für jeden Einbruch neu. Im Terminal erklären `help`, `man <befehl>` und `cat notizen.txt` den Weg. Zum Ausprobieren zeigt die Adminseite bei laufenden Einbrüchen die Lösung der aktuellen Stufe.
+- **Im System** kann er sich für wenige Minuten mit SQL-Befehlen umsehen sowie Dokumente und Akteneinträge anlegen und löschen. Was er anlegt, ist echt hinterlegt und besteht die Echtheitsprüfung. Nur die Person, unter deren Kennung es läuft, weiß von nichts.
+- **Internes Protokoll:** Jeder Schritt und jeder eingegebene Befehl steht mit Spieler und Lizenz auf der Adminseite, sonst nirgends. Dort lässt sich nach Nummer, Prüfcode, Person oder Spieler suchen, Eingeschleustes entfernen und Gelöschtes wiederherstellen. Bei eingeschleusten Dokumenten sieht nur der Hauptadministrator einen Hinweis.
+- **IT-Forensik:** Jeder Einbruch hinterlässt Spuren im Spiel (Netzknoten, Gerätekennung, benutzter Dienstausweis, berührte Datensätze), aber nie den Spielernamen. Die Justiz wertet sie unter *IT-Forensik* aus und gibt sie an die Polizei weiter. Gleiche Kennungen verknüpfen Vorfälle miteinander.
+- **Spuren verwischen:** Gute Hacker entfernen Spuren oder legen falsche Fährten, indem sie die Prüfwerte des Protokolls neu berechnen. Ohne Fehler bleibt das unsichtbar, mit Fehlern sieht die Justiz eine Lücke oder eine falsche Prüfsumme.
+- **Einstellbar:** Schwierigkeit, Gegenstände, Dienstausweis, Abklingzeiten, Polizei im Dienst, Zeit und Änderungen im System, Lesen/Anlegen/Löschen, vertrauliche Einträge, angreifbare Behörden und Dokumentarten. Rechnungen und Todesbescheinigungen sind ab Werk gesperrt.
+
+Eigene Crime-Skripte docken über `docs/API.md`, Abschnitt 8, an.
 
 ### Gesetzbücher
 
@@ -315,7 +351,7 @@ POST api.php?action=game_config | bills_sync | bill_result | record_lookup | rec
 Header: X-API-Key: <api_key>
 ```
 
-Details zu allen Aktionen stehen im Kopf von [`public/api.php`](public/api.php). **Eigene Skripte** (weitere Resourcen, Discord-Bots, Webseiten) nutzen die Andock-Schnittstelle: [`docs/API.md`](docs/API.md).
+Details zu allen Aktionen stehen im Kopf von [`public/api.php`](public/api.php). **Eigene Skripte** (weitere Resourcen, Discord-Bots, Webseiten) nutzen die Andock-Schnittstelle: [`docs/API.md`](docs/API.md), im Portal durchsuchbar unter *Administration → Schnittstellen → Alle Aufrufe*. Neue Aufrufe beschreibt `app/dock_calls.php`; `php bin/sams api-docs` schreibt die Doku danach neu.
 
 **Antwortcodes:** Die API antwortet auf fachliche Fehler (z. B. falsches Passwort, 2FA-Code nötig, Auftrag bereits abgeholt) immer mit HTTP 200 und `ok: false` + `error` bzw. `status` im JSON. Grund: FXServer liefert bei Nicht-2xx-Antworten keinen Antworttext an die Resource – das Tablet würde sonst „nicht erreichbar“ melden. Nur 401 (ungültiger Schlüssel/abgelaufene Anmeldung) und 503 (Wartung) sind Fehlercodes. Neue Aktionen bitte genauso bauen; `tests/cases/22_api_fivem_vertrag.php` schlägt sonst fehl.
 
@@ -350,6 +386,11 @@ docs/                Konzept
 
 ## Hinweis
 
+**Pflichtangaben:** Der Vertrag für FiveM-Betreiber (Creator Platform License Agreement, Abschnitt 2.3) verlangt auf jeder
+Webseite zu einem Server eine gültige Kontakt-E-Mail und den Hinweis, dass Rockstar Games den Server nicht genehmigt, sponsert
+oder unterstützt. Beides pflegt der Hauptadministrator unter *Einstellungen → Pflichtangaben zum FiveM-Server*. Der Hinweis steht
+auf Anmeldung, Bürgerportal, Echtheitsprüfung, Freigaben, in der Statusleiste und auf `legal.php`.
+
 Fiktives System für Roleplay-Zwecke. Alle Einrichtungen, Kennungen und Formularnummern sind frei erfunden;
 die Dokumente sind nicht für reale Verwendung bestimmt.
 
@@ -370,7 +411,7 @@ Nachrichten werden über eine Warteschlange verschickt; `php bin/sams cron` läu
 ## Tests und Absicherung der Auto-Updates
 
 - `php tests/run.php` startet das System mit einer frischen Testdatenbank auf einem eigenen Port und spielt alle wichtigen Abläufe durch (Anmeldung, Akten, Dokumente, Freigaben, Abrechnung, Dienstzeit, Tablet-API, Personal, Ausbildung, Wiki, Portal, Vorlagen, Discord-Warteschlange). Die echte `.env` und Datenbank bleiben unberührt. `php tests/run.php documents` testet nur einen Bereich.
-- Auf GitHub laufen die Tests bei jedem Push automatisch (`.github/workflows/tests.yml`), dazu die Migrationen auf MariaDB und die Lua-Syntax der FiveM-Resource. Erst zusammenführen, wenn alles grün ist.
+- Auf GitHub laufen die Tests bei jedem Push automatisch (`.github/workflows/tests.yml`), dazu die Migrationen auf MariaDB, die Lua-Teile der FiveM-Resource und der Betrieb ohne Webseite. Erst zusammenführen, wenn alles grün ist.
 - Nach jedem Auto-Update läuft `php bin/sams selftest` (Syntax aller Dateien, Datenbank, jede Dokumentvorlage) und die Seite wird aufgerufen. Schlägt etwas fehl, werden Code und Datenbank automatisch zurückgesetzt. Optional `UPDATE_HEALTH_URL`, falls der Server sich nicht über `APP_URL` erreicht.
 - Optional unter *Einstellungen → Sicherheit*: automatische Abmeldung nach X Minuten ohne Aktivität (Standard: aus).
 - Öffentliche Seiten (Echtheitsprüfung, Freigabe-Links, Bürgerportal) bremsen automatisierte Massenabfragen; normale Nutzung ist davon nicht betroffen.

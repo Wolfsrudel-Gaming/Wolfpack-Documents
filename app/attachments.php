@@ -12,6 +12,16 @@ defined('SAMS_ROOT') || exit;
 const ATTACHMENT_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'application/pdf' => 'pdf'];
 const ATTACHMENT_THUMB = 320;
 
+/** Dateityp am Inhalt erkennen. Ohne die Erweiterung fileinfo (Betrieb im Spielserver) genügen Bild- und PDF-Kennung. */
+function file_mime(string $path): string
+{
+    if (class_exists('finfo', false)) {
+        return (new finfo(FILEINFO_MIME_TYPE))->file($path) ?: '';
+    }
+    $image = @getimagesize($path);
+    return $image['mime'] ?? (file_get_contents($path, false, null, 0, 5) === '%PDF-' ? 'application/pdf' : '');
+}
+
 function attachment_max_bytes(): int
 {
     $setting = (int) setting('attachment_max_mb', '10') * 1024 * 1024;
@@ -45,7 +55,7 @@ function store_attachment(array $file, int $patientId, ?int $caseId, string $tit
     if ($file['size'] > attachment_max_bytes()) {
         return [null, 'Die Datei ist zu groß (höchstens ' . round(attachment_max_bytes() / 1048576) . ' MB).'];
     }
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: '';
+    $mime = file_mime($file['tmp_name']);
     if (!isset(ATTACHMENT_TYPES[$mime])) {
         return [null, 'Erlaubt sind Bilder (JPG, PNG, WebP, GIF) und PDF-Dateien.'];
     }

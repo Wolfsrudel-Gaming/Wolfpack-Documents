@@ -54,6 +54,11 @@ if ($action === 'logout' && is_post()) {
 }
 
 $c = current_citizen();
+// Ohne Webseite: Der Spielserver kennt den Spieler, eine Anmeldung bei Discord ist nicht nötig
+if (!$c && ($hp = host_player())) {
+    $c = citizen_login(['id' => $hp['id'], 'global_name' => $hp['name']]);
+    $c = (int) $c['blocked'] ? null : $c;
+}
 
 // -------------------------------------------------------------- Aktionen
 if ($c && is_post()) {
@@ -72,8 +77,9 @@ if ($c && is_post()) {
         } elseif (trim((string) $c['ic_name']) === '' && !$c['patient_id']) {
             flash('error', 'Bitte trage zuerst unter „Meine Angaben“ deinen Namen (im Spiel) ein.');
         } else {
-            insert('appointments', ['citizen_id' => $c['id'], 'patient_id' => $c['patient_id'], 'kind' => $kind,
+            $aid = insert('appointments', ['citizen_id' => $c['id'], 'patient_id' => $c['patient_id'], 'kind' => $kind,
                 'preferred' => mb_substr(trim((string) post('preferred')), 0, 190), 'note' => mb_substr(trim((string) post('note')), 0, 2000), 'created_at' => now()]);
+            dock_audit_event('portal.appointment_new', $aid);
             notify_webhook('portal', log_embed('📅 Terminanfrage: ' . $kind, ($c['ic_name'] ?: $c['discord_name']) . ($c['patient_id'] ? '' : ' (nicht verknüpft)') . ' · Wunsch: ' . (trim((string) post('preferred')) ?: '–'), 0x0b4f9c));
             flash('success', 'Terminanfrage gesendet. Du siehst hier, sobald ' . org('org_short') . ' den Termin bestätigt.');
         }
@@ -115,7 +121,7 @@ if ($c && is_post()) {
         } elseif (scalar("SELECT COUNT(*) FROM applications WHERE citizen_id = ? AND faction_id = ? AND status IN ('new', 'invited')", [$c['id'], $row['faction_id']])) {
             flash('error', 'Du hast bereits eine laufende Bewerbung.');
         } else {
-            insert('applications', $row + ['citizen_id' => $c['id'], 'created_at' => now()]);
+            dock_audit_event('portal.application_new', insert('applications', $row + ['citizen_id' => $c['id'], 'created_at' => now()]));
             notify_webhook('portal', log_embed('🙋 Neue Bewerbung: ' . $row['ic_name'], 'Bereich: ' . ($row['department'] ?: 'egal') . ' · Discord: ' . $c['discord_name'], 0x1e7a43));
             flash('success', 'Vielen Dank für deine Bewerbung! Wir melden uns.');
         }
@@ -151,7 +157,7 @@ if (!isset($tabs[$page])) {
     <?php if ($c): ?>
         <form method="post" action="<?= e($purl(['action' => 'logout'])) ?>" class="portal-user">
             <?php if ($c['avatar']): ?><img src="<?= e($c['avatar']) ?>" alt="" referrerpolicy="no-referrer"><?php endif; ?>
-            <span><?= e($c['ic_name'] ?: $c['discord_name']) ?></span><?= csrf_field() ?><button class="btn small">Abmelden</button>
+            <span><?= e($c['ic_name'] ?: $c['discord_name']) ?></span><?php if (!host_mode()): ?><?= csrf_field() ?><button class="btn small">Abmelden</button><?php endif; ?>
         </form>
     <?php endif; ?>
 </header>
@@ -166,7 +172,7 @@ if (!isset($tabs[$page])) {
             <a class="btn primary discord-btn" href="<?= e($purl(['action' => 'login'])) ?>">Mit Discord anmelden</a>
             <p class="hint">Wir erhalten von Discord nur deinen Benutzernamen und deine ID.</p>
         <?php else: ?>
-            <p class="muted">Die Anmeldung mit Discord ist noch nicht eingerichtet.</p>
+            <p class="muted"><?= host_mode() ? 'Für das Bürgerportal muss Discord mit deinem FiveM verbunden sein (Discord starten, dann FiveM neu starten).' : 'Die Anmeldung mit Discord ist noch nicht eingerichtet.' ?></p>
         <?php endif; ?>
         <?php if ($devLogin): ?>
             <form method="post" action="<?= e($purl(['action' => 'devlogin'])) ?>" class="form-grid dev-login">
@@ -315,5 +321,6 @@ if (!isset($tabs[$page])) {
 <?php endif; ?>
 </main>
 <footer class="portal-foot"><?= e(org('org_name')) ?> · <?= e(org('org_street')) ?>, <?= e(org('org_city')) ?> · <a href="verify.php">Echtheitsprüfung</a></footer>
+<?= legal_footer() ?>
 </body>
 </html>

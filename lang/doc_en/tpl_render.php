@@ -62,6 +62,7 @@ return array (
   'Administrator/in' => 'Administrator',
   'Personal- und Organisationsverwaltung' => 'Personnel and Organization Management',
   'Echtheit prüfen' => 'Verify authenticity',
+  'im Tablet unter „Echtheitsprüfung“' => 'on the tablet: “Verify a document”',
   'Prüfcode:' => 'Verification code:',
   'IBAN' => 'Account',
   'BIC' => 'Routing',

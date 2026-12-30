@@ -1,6 +1,6 @@
 <?php
 /**
- * JSON-API für die FiveM-Resource (sams_tablet) und andere Server-Skripte.
+ * JSON-API für die FiveM-Resource (document_tablet) und andere Server-Skripte.
  * Authentifizierung: Header "X-API-Key" (Wert API_KEY aus der .env).
  * Der Schlüssel gehört ausschließlich auf den Spielserver, nie in den Client.
  *
@@ -47,8 +47,9 @@
  *
  * Sky Ambulance (sky_ambulancejob):
  *   record_vitals  {token, citizen_id, …, vitals:{heart_rate, systolic, diastolic, spo2, blood_sugar, cardiac_arrest, activity}} → Vitalverlauf
- *   sky_death      {citizen_id, …, dead, medic_token?}             → Tod/Wiederbelebung als Akteneintrag
- *   sky_medication {token, item, citizen_id, …}                    → Medikamentengabe: Bestand/BtM-Buch und Akte
+ *   sky_death      {citizen_id, …, dead, medic_token?, via?}       → Tod/Wiederbelebung als Akteneintrag (via: anderes Medic-Skript)
+ *   sky_medication {token, item, citizen_id, …, via?}              → Medikamentengabe: Bestand/BtM-Buch und Akte
+ *   pug_prison     {event: jailed|released|escaped, citizen_id, first_name, last_name, months?, charges?, reason?} → Haftbuch, Akte, Fahndung
  *
  * Leitstelle (tetrascript / tetra-core, optional):
  *   tetra_status       {token, status 0–9, issi, opta}             → FMS-Status des Spielers, optional Dienst automatisch
@@ -56,9 +57,17 @@
  *   dispatch_pois      {}                                          → Objektpläne mit Position als POI fürs Objektverzeichnis
  *
  * Fälscherwerkstatt (optional, Administration → Fälschungen):
- *   forge_start  {site_id, quality, originals: [Ansichts-Schlüssel], license, player} → Sitzung + URL des Fälscherrechners
+ *   forge_start  {site_id, level, originals: [Ansichts-Schlüssel], license, player, bench: true, character} → Sitzung + URL des Fälscherrechners, danach Werkbank
+ *                level = Stufe (easy|medium|hard|extreme), an der gearbeitet wurde; bestimmt die druckbaren Dokumentarten
+ *   forge_check  {level?, originals: [Ansichts-Schlüssel]}         → je Stufe {need, have} echte Originale; mit level: ok = false, wenn sie nicht reichen
  *   forge_result {session, license}                                → Item-Metadaten der gedruckten Fälschung
+ *   forge_cancel {session, license}                                → Stand beim Schließen: {status, begun, xp}; ohne einen Handgriff (begun = false) gibt die Resource das Material zurück
  *   forge_alert  {street}                                          → anonymer Hinweis an die Polizei
+ *
+ * Hacking-PC (optional, Administration → Systemeinbrüche):
+ *   hack_start   {site_id, originals: [Ansichts-Schlüssel], license, player, street} → Sitzung + URL des Terminals
+ *   hack_status  {session, license}                                → {open, status, trace, alarm, …}; nach dem Ende documents, entries, deleted, prints
+ *   hack_close   {session, license}                                → Verbindung trennen, Antwort wie hack_status
  */
 declare(strict_types=1);
 define('SAMS_IGNORE_MAINTENANCE', true);
@@ -406,7 +415,9 @@ switch ($action) {
         // no break
     case 'sky_death':
         // Vom Spielserver (geprüft mit isDead); optional der Medic im Dienst in der Nähe
-        if (!game_global()['sky_death']) {
+        // via: anderes Medic-Skript über die Andockstelle (server/medic.lua), z. B. Pug Ambulance Job
+        $via = mb_substr($in('via'), 0, 40);
+        if (!game_global()[$via !== '' ? 'medic' : 'sky_death']) {
             respond(['ok' => false, 'error' => 'Erfassung von Tod/Wiederbelebung ist ausgeschaltet.']);
         }
         $fields = game_player_fields(['citizen_id' => $in('citizen_id'), 'first_name' => $in('first_name'), 'last_name' => $in('last_name'), 'dob' => $in('dob'), 'sex' => $in('sex')]);
@@ -417,24 +428,33 @@ switch ($action) {
         if ($in('medic_token') !== '' && ($mt = tablet_token_user($in('medic_token'))) && faction_kind((int) $mt[1]['faction_id']) === 'medical') {
             $medic = $mt[1];
         }
-        respond(['ok' => true, 'entries' => sky_death_event($fields, in_array(strtolower($in('dead')), ['1', 'true'], true), $medic)]);
+        respond(['ok' => true, 'entries' => sky_death_event($fields, in_array(strtolower($in('dead')), ['1', 'true'], true), $medic, $via ?: 'Sky Ambulance')]);
         // no break
     case 'sky_medication':
         $tu = $tokenUser();
         if (!$tu) {
             respond(['ok' => false, 'error' => 'Anmeldung abgelaufen'], 401);
         }
-        if (!game_global()['sky_meds']) {
+        $via = mb_substr($in('via'), 0, 40);
+        if (!game_global()[$via !== '' ? 'medic' : 'sky_meds']) {
             respond(['ok' => false, 'error' => 'Buchung der Medikamentengabe ist ausgeschaltet.']);
         }
         $fields = game_player_fields(['citizen_id' => $in('citizen_id'), 'first_name' => $in('first_name'), 'last_name' => $in('last_name'), 'dob' => $in('dob'), 'sex' => $in('sex')]);
-        [$ok, $text] = sky_medication($tu[1], mb_substr($in('item'), 0, 64), $fields);
+        [$ok, $text] = sky_medication($tu[1], mb_substr($in('item'), 0, 64), $fields, $via ?: 'Sky Ambulance');
         respond(['ok' => $ok, 'text' => $text]);
+        // no break
+
+    // ------------------------------------------ Pug Development (Brücke server/pug.lua)
+    case 'pug_prison':
+        if (!game_global()['pug']['prison']) {
+            respond(['ok' => false, 'error' => 'Die Pug-Anbindung ist ausgeschaltet.']);
+        }
+        respond(pug_prison($in('event'), game_player_fields(['citizen_id' => $in('citizen_id'), 'first_name' => $in('first_name'), 'last_name' => $in('last_name'), 'dob' => $in('dob'), 'sex' => $in('sex')]), $body));
         // no break
 
     // ---------------------------------------------- Leitstelle (tetrascript)
     case 'tetra_status':
-        // FMS-Status eines angemeldeten Spielers (Brücke in sams_tablet, Hook statusChanged von tetra-core)
+        // FMS-Status eines angemeldeten Spielers (Brücke in document_tablet, Hook statusChanged von tetra-core)
         if (!game_global()['tetra']) {
             respond(['ok' => false, 'error' => 'Leitstellen-Anbindung ist ausgeschaltet.']);
         }
@@ -462,18 +482,49 @@ switch ($action) {
         // no break
     // -------------------------------------------- Fälscherwerkstatt (optional)
     case 'forge_start':
-        // nach Material, Vorlage und Geschicklichkeitsprüfung in der Resource: Sitzung am Fälscherrechner
-        respond(forgery_start((int) $in('site_id'), (int) $in('quality'), is_array($body['originals'] ?? null) ? $body['originals'] : [], $in('license'), $in('player')));
+        // Sitzung am Fälscherrechner. Mit bench = true folgt danach die Werkbank, sonst (Resource vor 1.16) steht die Qualität schon fest
+        respond(forgery_start((int) $in('site_id'), (int) $in('quality'), is_array($body['originals'] ?? null) ? $body['originals'] : [], $in('license'), $in('player'), $in('level'), !empty($body['bench']), $in('character')));
+        // no break
+    case 'forge_check':
+        // vor der Arbeit: reichen die echten Originale? (sonst wäre das Material umsonst weg)
+        respond(forgery_check($in('level'), is_array($body['originals'] ?? null) ? $body['originals'] : [], forgery_skill_key($in('character'), $in('license'))));
         // no break
     case 'forge_result':
         $fg = forgery_by_session($in('session'), false);
         if (!$fg || $fg['status'] !== 'done' || $fg['license'] !== mb_substr($in('license'), 0, 190)) {
-            respond(['ok' => false, 'error' => 'Nichts gedruckt.']);
+            respond(['ok' => false, 'error' => 'Nichts gedruckt.', 'failed' => ($fg['status'] ?? '') === 'failed']);
         }
-        respond(['ok' => true, 'metadata' => forgery_item_metadata($fg)]);
+        respond(['ok' => true, 'metadata' => forgery_item_metadata($fg), 'info' => forgery_info($fg)]);
+        // no break
+    case 'forge_cancel':
+        // Rechner verlassen: Hat die Arbeit am Werkstück noch nicht begonnen, gibt die Resource das Material zurück
+        $fg = forgery_by_session($in('session'), false);
+        if (!$fg || $fg['license'] !== mb_substr($in('license'), 0, 190)) {
+            respond(['ok' => false, 'error' => 'Sitzung nicht gefunden.']);
+        }
+        if ($fg['status'] === 'session') {
+            update('forgeries', (int) $fg['id'], ['status' => 'aborted']);
+        }
+        respond(['ok' => true] + forgery_bench_state($fg));
         // no break
     case 'forge_alert':
         respond(['ok' => true, 'notified' => forgery_enabled() ? forgery_alert($in('street')) : 0]);
+        // no break
+    // -------------------------------------------- Hacking-PC (optional)
+    case 'hack_start':
+        respond(hack_start((int) $in('site_id'), is_array($body['originals'] ?? null) ? $body['originals'] : [], $in('license'), $in('player'), $in('street')));
+        // no break
+    case 'hack_status':
+    case 'hack_close':
+        // Stand für die Resource (Alarm, Ende) bzw. Rechner verlassen; nach dem Ende mit den Ausdrucken
+        $hk = hack_by_session($in('session'));
+        if (!$hk || $hk['license'] !== mb_substr($in('license'), 0, 190)) {
+            respond(['ok' => false, 'error' => 'Keine Verbindung.']);
+        }
+        if ($action === 'hack_close' && hack_open($hk)) {
+            $hk = hack_end($hk, $hk['status'] === 'access' ? 'done' : 'aborted');
+        }
+        respond(hack_status($hk));
         // no break
     case 'dispatch_pois':
         if (!game_global()['tetra'] || !game_global()['tetra_pois']) {

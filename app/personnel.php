@@ -24,7 +24,7 @@ const PERSONNEL_KINDS = [
 /** Einträge, die von Hand angelegt werden können */
 const PERSONNEL_MANUAL = ['note', 'praise', 'warning', 'training', 'qualification', 'termination'];
 
-function personnel_event(int $userId, string $kind, string $title, string $text = '', ?string $date = null, bool $confidential = false, ?int $documentId = null): void
+function personnel_event(int $userId, string $kind, string $title, string $text = '', ?string $date = null, bool $confidential = false, ?int $documentId = null, ?int $createdBy = null): void
 {
     if (!$confidential && in_array($kind, ['hire', 'rank', 'promotion', 'qualification', 'training', 'praise', 'termination'], true)) {
         $u = one('SELECT name, title FROM users WHERE id = ?', [$userId]);
@@ -36,7 +36,7 @@ function personnel_event(int $userId, string $kind, string $title, string $text 
     insert('personnel_events', [
         'user_id' => $userId, 'kind' => $kind, 'title' => mb_substr($title, 0, 190), 'text' => $text,
         'event_date' => $date ?: date('Y-m-d'), 'confidential' => $confidential ? 1 : 0, 'document_id' => $documentId,
-        'created_by' => current_user()['id'] ?? null, 'created_at' => now(),
+        'created_by' => $createdBy ?? current_user()['id'] ?? null, 'created_at' => now(),
     ]);
 }
 

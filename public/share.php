@@ -53,6 +53,7 @@ if ($error === '') {
         <?php endif; ?>
     </div>
     <?php if ($error === ''): ?><div class="doc-stage"><?= $html ?></div><?php endif; ?>
+    <?= legal_footer() ?>
 </main>
 <?php if ($error === ''): ?>
 <script src="assets/vendor/qrcode.js?v=<?= SAMS_VERSION ?>"></script>

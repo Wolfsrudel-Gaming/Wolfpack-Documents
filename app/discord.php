@@ -15,6 +15,10 @@ function discord_configured(): bool
 /** HTTP-Anfrage ohne Zusatzbibliotheken. Gibt [Status, dekodierte Antwort] zurück. */
 function discord_http(string $method, string $url, array $headers = [], ?string $body = null, int $timeout = 8): array
 {
+    if (host_mode()) {
+        $r = host_http($method, $url, array_merge(['User-Agent: Wolfpack-Documents (' . SAMS_VERSION . ')'], $headers), $body ?? '', min(4, $timeout));
+        return [$r['status'], $r['status'] ? json_decode($r['body'], true) : null];
+    }
     $ctx = stream_context_create(['http' => [
         'method' => $method, 'header' => implode("\r\n", array_merge(['User-Agent: Wolfpack-Documents (' . SAMS_VERSION . ')'], $headers)),
         'content' => $body ?? '', 'timeout' => $timeout, 'ignore_errors' => true,

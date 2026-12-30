@@ -23,6 +23,7 @@ date_default_timezone_set(cfg('timezone', 'Europe/Berlin'));
 mb_internal_encoding('UTF-8');
 
 require __DIR__ . '/helpers.php';
+require __DIR__ . '/host.php';
 require __DIR__ . '/db.php';
 require __DIR__ . '/factions.php';
 require __DIR__ . '/migrations.php';
@@ -41,6 +42,7 @@ require __DIR__ . '/identity.php';
 require __DIR__ . '/identity_faces.php';
 require __DIR__ . '/custom_types.php';
 require __DIR__ . '/i18n.php';
+require __DIR__ . '/legal.php';
 require __DIR__ . '/locations.php';
 require __DIR__ . '/render.php';
 require __DIR__ . '/icons.php';
@@ -75,7 +77,18 @@ require __DIR__ . '/rescue.php';
 require __DIR__ . '/fitness.php';
 require __DIR__ . '/laws.php';
 require __DIR__ . '/forgery.php';
+require __DIR__ . '/forgery_bench.php';
+require __DIR__ . '/hack.php';
+require __DIR__ . '/hackgx.php';
+require __DIR__ . '/hackshell.php';
+require __DIR__ . '/forensics.php';
 require __DIR__ . '/integrations.php';
+require __DIR__ . '/dock_calls.php';
+require __DIR__ . '/dock.php';
+require __DIR__ . '/dock_staff.php';
+require __DIR__ . '/dock_records.php';
+require __DIR__ . '/dock_authority.php';
+require __DIR__ . '/pug.php';
 
 set_exception_handler('handle_exception');
 set_error_handler(function (int $no, string $msg, string $file, int $line): bool {
@@ -117,12 +130,21 @@ function start_session(): void
     session_start();
 }
 
+/** Erlaubte Einbettung aus der .env. Das Tablet hieß früher sams_tablet: Wer den alten Ursprung erlaubt hat, erlaubt den neuen mit. */
+function frame_ancestors(string $fa): string
+{
+    if (!str_contains($fa, 'document_tablet')) {
+        $fa = preg_replace_callback('/\S*sams_tablet\S*/', fn($m) => $m[0] . ' ' . str_replace('sams_tablet', 'document_tablet', $m[0]), $fa);
+    }
+    return preg_replace('/[^\w\s:\/\.\-\*\'_]/', '', $fa);
+}
+
 if (!SAMS_CLI) {
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
     // Optional: Einbetten nur in erlaubten Quellen (z. B. eigene Domain + FiveM-NUI). Leer = keine Einschränkung,
     // damit Browser und Ingame-Tablet ohne weitere Einstellung funktionieren.
     if (($fa = (string) cfg('frame_ancestors', '')) !== '') {
-        header('Content-Security-Policy: frame-ancestors ' . preg_replace('/[^\w\s:\/\.\-\*\'_]/', '', $fa));
+        header('Content-Security-Policy: frame-ancestors ' . frame_ancestors($fa));
     }
 }

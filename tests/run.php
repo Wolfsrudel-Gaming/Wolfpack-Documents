@@ -4,7 +4,10 @@
  * auf einem eigenen Port und spielt die Abläufe aus tests/cases/*.php durch.
  *
  *   php tests/run.php            alle Tests
- *   php tests/run.php documents  nur Tests, deren Dateiname „documents“ enthält
+ *   php tests/run.php documents  nur Tests, deren Dateiname „documents“ enthält (mehrere mit Komma: factions,hacks)
+ *
+ *   TEST_MYSQL=1 DB_HOST=… DB_PORT=… DB_DATABASE=… DB_USERNAME=… DB_PASSWORD=… php tests/run.php
+ *                                dasselbe auf MariaDB (die angegebene Datenbank muss leer sein)
  *
  * Die echte .env und Datenbank werden nicht angefasst.
  */
@@ -22,6 +25,10 @@ $env = [
     'API_KEY' => 'testkey', 'SESSION_SAMESITE' => 'Lax', 'PORTAL_DEV_LOGIN' => 'true', 'DISCORD_CLIENT_ID' => '', 'DISCORD_CLIENT_SECRET' => '',
     'DISCORD_BOT_TOKEN' => '', 'DISCORD_GUILD_ID' => '', 'UPDATE_WEBHOOK_SECRET' => 'testsecret', 'STORAGE_PATH' => "$tmp/storage",
 ];
+define('TEST_MYSQL', (bool) getenv('TEST_MYSQL'));
+if (TEST_MYSQL) {
+    $env['DB_DRIVER'] = 'mysql';
+}
 foreach ($env as $k => $v) {
     putenv("$k=$v");
 }
@@ -30,6 +37,10 @@ require __DIR__ . '/lib.php';
 $GLOBALS['test_count'] = 0;
 $GLOBALS['test_failed'] = [];
 
+if (TEST_MYSQL && tdb()->query('SHOW TABLES')->fetch()) {
+    fwrite(STDERR, "Die Datenbank ist nicht leer. Die Tests laufen nur in einer leeren Datenbank.\n");
+    exit(1);
+}
 $php = escapeshellarg(PHP_BINARY);
 passthru("$php " . escapeshellarg("$root/bin/sams") . ' migrate > ' . escapeshellarg("$tmp/migrate.log") . ' 2>&1', $rc);
 if ($rc !== 0) {
@@ -46,11 +57,11 @@ for ($i = 0; $i < 50 && !@file_get_contents(TEST_BASE . '/health.php'); $i++) {
     usleep(100000);
 }
 
-$filter = $argv[1] ?? '';
+$filter = array_filter(explode(',', $argv[1] ?? ''));
 $started = microtime(true);
 foreach (glob(__DIR__ . '/cases/*.php') as $file) {
     $name = basename($file, '.php');
-    if ($filter !== '' && !str_contains($name, $filter)) {
+    if ($filter && !array_filter($filter, fn($f) => str_contains($name, $f))) {
         continue;
     }
     $GLOBALS['test_current'] = $name;

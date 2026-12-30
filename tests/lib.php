@@ -119,7 +119,8 @@ function api(string $action, array $body, string $key = 'testkey'): array
 function tdb(): PDO
 {
     static $pdo = null;
-    return $pdo ??= new PDO('sqlite:' . TEST_DB, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    [$dsn, $user, $pass] = TEST_MYSQL ? ['mysql:host=' . getenv('DB_HOST') . ';port=' . (getenv('DB_PORT') ?: 3306) . ';dbname=' . getenv('DB_DATABASE') . ';charset=utf8mb4', getenv('DB_USERNAME'), getenv('DB_PASSWORD')] : ['sqlite:' . TEST_DB, null, null];
+    return $pdo ??= new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 }
 
 function trow(string $sql, array $p = []): ?array
@@ -139,6 +140,18 @@ function tval(string $sql, array $p = [])
 function texec(string $sql, array $p = []): void
 {
     tdb()->prepare($sql)->execute($p);
+}
+
+/** Code im System selbst ausführen (eigener Prozess, gleiche Testdatenbank); gibt den return-Wert zurück. $x steht im Code als $x bereit. */
+function tapp(string $code, array $x = []): mixed
+{
+    $run = 'require ' . var_export(dirname(__DIR__) . '/app/bootstrap.php', true) . '; $x = json_decode(' . var_export(json_encode($x), true) . ', true); echo "\n@@" . json_encode((function () use ($x) { ' . $code . ' })());';
+    $out = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($run) . ' 2>&1');
+    $at = strrpos($out, '@@');
+    if ($at === false) {
+        throw new RuntimeException('tapp: ' . trim($out));
+    }
+    return json_decode(substr($out, $at + 2), true);
 }
 
 /** Prüfung mit Ausgabe. */

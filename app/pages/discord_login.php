@@ -45,7 +45,7 @@ if (!(int) $u['active']) {
     redirect(url('login'));
 }
 discord_sync_rank($u);
-if (!empty($u['totp_enabled'])) {
+if (twofa_active($u)) {
     $_SESSION['pending_2fa'] = ['uid' => (int) $u['id'], 'at' => time()];
     redirect(url('login'));
 }

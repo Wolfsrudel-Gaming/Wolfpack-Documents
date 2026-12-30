@@ -11,6 +11,7 @@ $navGroups = [
         'messages'     => ['Nachrichten', 'messages.use', 'external'],
         'patients'     => [term('records'), 'patients.view', 'patients'],
         'wanted'       => ['Fahndung', 'wanted.view|wanted.manage', 'search'],
+        'forensics'    => ['IT-Forensik', forensics_visible() ? 'forensics.view|forensics.manage' : 'factions.none', 'server'],
         'requests'     => ['Behördenanfragen', 'requests.view|requests.manage', 'external'],
         'custody'      => ['Haftbuch', 'custody.view|custody.manage', 'shield'],
         'evidence'     => ['Asservaten', 'evidence.view|evidence.manage', 'folder'],
@@ -18,7 +19,7 @@ $navGroups = [
         'licenses'     => ['Lizenzen', 'licenses.view|licenses.manage', 'docs'],
         'court'        => ['Gerichtskalender', 'court.view|court.manage', 'clock'],
         'objects'      => ['Objektpläne', 'objects.view|objects.manage', 'folder'],
-        'dispatch'     => ['Leitstelle', game_global()['tetra'] ? 'documents.view' : 'dispatch.none', 'external'],
+        'dispatch'     => ['Leitstelle', dispatch_visible() ? 'documents.view' : 'dispatch.none', 'external'],
         'joint'        => ['Einsatzberichte', 'joint.view|joint.write', 'docs'],
         'equipment'    => ['Geräte & Prüfungen', 'equipment.view|equipment.manage', 'settings'],
         'breathing'    => ['Atemschutz', 'breathing.view|breathing.manage', 'shield'],
@@ -53,8 +54,9 @@ $navGroups = [
         'audit'    => ['Zugriffsprotokoll', 'audit.view', 'log'],
         'system'   => ['System & Updates', 'system.manage', 'server'],
         'factions' => ['Fraktionen', !empty($user['is_superadmin']) ? '' : 'factions.none', 'users'],
-        'servers' => ['Spielserver', !empty($user['is_superadmin']) ? '' : 'factions.none', 'server'],
+        'servers' => ['Spielserver', !empty($user['is_superadmin']) && !host_mode() ? '' : 'factions.none', 'server'],
         'forgery' => ['Fälschungen', !empty($user['is_superadmin']) ? '' : 'factions.none', 'warn'],
+        'hacks' => ['Systemeinbrüche', !empty($user['is_superadmin']) ? '' : 'factions.none', 'warn'],
         'integrations' => ['Schnittstellen', !empty($user['is_superadmin']) ? '' : 'factions.none', 'link'],
     ],
 ];
@@ -146,9 +148,12 @@ $active = $activeMap[$current] ?? $current;
     <span class="sb-item"><?= icon('user') ?><?= e($user['username']) ?> · <?= e(user_rank_name($user)) ?></span>
     <span class="sb-item hide-sm"><?= e(org('org_name')) ?></span>
     <span class="sb-spacer"></span>
+    <a class="sb-item sb-legal hide-sm" href="legal.php" target="_blank" title="<?= e(legal_notice()) ?>"><?= e(legal_notice()) ?></a>
     <span class="sb-item hide-sm"><?= e(version_label()) ?></span>
     <span class="sb-item"><?= icon('clock') ?><span data-clock><?= e(date('d.m.Y H:i')) ?></span></span>
 </footer>
+<?php else: ?>
+<?= legal_footer() ?>
 <?php endif; ?>
 <?= datalist_html() ?>
 <script src="assets/js/app.js?v=<?= e(SAMS_VERSION) ?>"></script>

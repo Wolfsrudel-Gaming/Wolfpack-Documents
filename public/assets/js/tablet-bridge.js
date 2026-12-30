@@ -1,4 +1,4 @@
-/* Brücke zwischen Websystem und Ingame-Tablet (FiveM-Resource sams_tablet).
+/* Brücke zwischen Websystem und Ingame-Tablet (FiveM-Resource document_tablet).
    Läuft das System im Tablet (iframe), können Seiten Spielfunktionen nutzen,
    z. B. die aktuelle Position für einen Drucker. Außerhalb des Spiels inaktiv. */
 (function () {

@@ -22,7 +22,7 @@ ob_start(); ?>
             <td class="small muted"><?= e($r['description']) ?></td>
             <td class="right"><?= (int) $r['perm_count'] ?> / <?= $total ?></td>
             <td class="right"><a href="<?= e(url('users', ['rank' => $r['id']])) ?>" onclick="event.stopPropagation()"><?= (int) $r['members'] ?></a></td>
-            <td><?= in_array('security.2fa_required', rank_permissions((int) $r['id']), true) ? '<span class="badge orange">Pflicht</span>' : '' ?></td>
+            <td><?= twofa_mode() === 'all' || (twofa_mode() === 'ranks' && in_array('security.2fa_required', rank_permissions((int) $r['id']), true)) ? '<span class="badge orange">Pflicht</span>' : '' ?></td>
         </tr>
     <?php endforeach; ?>
     </tbody>

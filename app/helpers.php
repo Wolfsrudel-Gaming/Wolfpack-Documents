@@ -7,6 +7,23 @@ function e($value): string
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/** Etwas ausführen, ohne dass es im Zugriffsprotokoll, in Meldungen, Discord oder Schnittstellen auftaucht (Systemeinbruch im Spiel). */
+function silently(callable $fn)
+{
+    $prev = $GLOBALS['sams_silent'] ?? false;
+    $GLOBALS['sams_silent'] = true;
+    try {
+        return $fn();
+    } finally {
+        $GLOBALS['sams_silent'] = $prev;
+    }
+}
+
+function is_silent(): bool
+{
+    return !empty($GLOBALS['sams_silent']);
+}
+
 /** Mehrzeiligen Text sicher mit Zeilenumbrüchen ausgeben. */
 function nl($value): string
 {

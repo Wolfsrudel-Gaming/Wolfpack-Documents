@@ -1,6 +1,7 @@
 <?php
 defined('SAMS_ROOT') || exit;
 $yn = ['1' => 'ja', '0' => 'nein'];
+$policeFactions = array_column(array_map(fn($f) => [(string) $f['id'], $f['name']], array_filter(factions(), fn($f) => ($f['kind'] ?? '') === 'police')), 1, 0);
 $fms = ['-' => 'nicht setzen', '1' => '1 – Einsatzbereit über Funk', '2' => '2 – Einsatzbereit auf Wache', '6' => '6 – Nicht einsatzbereit / außer Dienst'];
 $keys = [
     'Einrichtung' => [
@@ -87,6 +88,14 @@ $keys = [
         'ingame_sky'           => ['Sky Ambulance (sky_ambulancejob) anbinden', '0', 'select', $yn],
         'ingame_sky_death'     => ['Sky: Tod/Wiederbelebung in die Akte', '1', 'select', $yn],
         'ingame_sky_meds'      => ['Sky: Medikamentengabe im Bestand/BtM-Buch buchen', '1', 'select', $yn],
+        'ingame_pug'           => ['Pug Development anbinden (pug-mdt, pug-prison, pug-doj)', '0', 'select', $yn],
+        'ingame_pug_dispatch'  => ['Pug: Fälscher-Alarm als Einsatz ins MDT', '1', 'select', $yn],
+        'ingame_pug_prison'    => ['Pug: Haft, Entlassung und Ausbruch in Haftbuch und Akte', '1', 'select', $yn],
+        'ingame_pug_wanted'    => ['Pug: bei Ausbruch Fahndung ausschreiben', '1', 'select', $yn],
+        'ingame_pug_faction'   => ['Pug: Behörde für Haftbuch und Fahndung', '', 'select', ['' => 'erste Polizeibehörde'] + $policeFactions],
+        'ingame_pug_info'      => ['Pug: Haftbefehl, Bewährung und Punkte bei /akte anzeigen (Polizei, Justiz)', '1', 'select', $yn],
+        'ingame_pug_duty'      => ['Pug: Dienst aus dem Pug MDT übernehmen (Polizei und Rettungsdienst)', '0', 'select', $yn],
+        'ingame_medic'         => ['Medic-Skript anbinden (z. B. Pug Ambulance Job): Bewusstlosigkeit, Behandlung, Medikamente', '0', 'select', $yn],
         'ingame_tetra'         => ['Leitstelle tetrascript (tetra-core) anbinden – nur wenn beides genutzt und verbunden werden soll', '0', 'select', $yn],
         'ingame_tetra_poll'    => ['Leitstelle: Einsätze abgleichen alle … Sekunden (ohne Hook)', '20'],
         'ingame_tetra_status_on'  => ['Leitstelle: FMS-Status bei Dienstbeginn setzen', '-', 'select', $fms],
@@ -97,6 +106,10 @@ $keys = [
 // Weitere Fraktionen pflegen nur ihre eigenen Angaben; systemweite Einstellungen bleiben der Hauptfraktion vorbehalten
 // Übergeordnete Verwaltung: nur für den Hauptadministrator (gilt für alle Dokumente, die er ausstellt)
 if (!empty(current_user()['is_superadmin'])) {
+    $keys['Pflichtangaben zum FiveM-Server (öffentlich sichtbar)'] = [
+        'legal_server_name' => ['Name des Spielservers', ''],
+        'legal_email'       => ['Kontakt-E-Mail des Betreibers (echte Adresse, für alle sichtbar)', ''],
+    ];
     $keys['Portal (alle Fraktionen)'] = [
         'doc_region' => ['Gestaltung der Dokumente (deutsche Vordrucke oder US-Gestaltung; bereits ausgestellte Dokumente bleiben unverändert)', 'de', 'select', DOC_REGIONS],
         'doc_lang'   => ['Sprache der Dokumente (Beschriftungen in Eingabemaske und Ausdruck)', 'de', 'select', DOC_LANGS],
@@ -143,6 +156,10 @@ if (is_post()) {
             }
             if ($k === 'doc_lang' && !isset(DOC_LANGS[$v])) {
                 $v = 'de';
+            }
+            if ($k === 'legal_email' && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) {
+                flash('error', 'Kontakt-E-Mail: „' . $v . '“ ist keine gültige Adresse und wurde nicht gespeichert.');
+                continue;
             }
             if ($k === 'session_idle_minutes') {
                 $v = (string) max(0, min(1440, (int) $v));
@@ -195,7 +212,7 @@ if (is_post()) {
     }
     if (!empty($_FILES['logo']['tmp_name']) && is_uploaded_file($_FILES['logo']['tmp_name'])) {
         $info = @getimagesize($_FILES['logo']['tmp_name']);
-        $mime = $info['mime'] ?? (mime_content_type($_FILES['logo']['tmp_name']) ?: '');
+        $mime = $info['mime'] ?? '';
         if (in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true) && $_FILES['logo']['size'] < 600000) {
             save_setting('logo', 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($_FILES['logo']['tmp_name'])));
         } else {
@@ -211,7 +228,7 @@ ob_start(); ?>
 <form method="post" enctype="multipart/form-data" class="card form-grid">
     <?= csrf_field() ?>
     <?php foreach ($keys as $group => $items): ?>
-        <h3 class="form-heading"><?= e($group) ?></h3>
+        <h3 class="form-heading"<?= isset($items['legal_email']) ? ' id="legal"' : '' ?>><?= e($group) ?></h3>
         <?php foreach ($items as $k => $def): [$label, $placeholder] = $def; ?>
             <?php if (($def[2] ?? '') === 'select'): ?>
                 <div class="field w-half"><label><?= e($label) ?></label><select name="<?= e($k) ?>"><?php foreach ($def[3] as $ov => $ol): ?><option value="<?= e($ov) ?>"<?= selected($ov, setting($k, $placeholder)) ?>><?= e($ol) ?></option><?php endforeach; ?></select></div>
@@ -223,12 +240,14 @@ ob_start(); ?>
             <?php endif; ?>
         <?php endforeach; ?>
     <?php endforeach; ?>
+    <?php if (!empty(current_user()['is_superadmin'])): ?><h3 class="form-heading">Zwei-Faktor-Anmeldung</h3>
+    <p class="w-full">Zurzeit: <strong><?= e(TWOFA_MODES[twofa_mode()][0]) ?></strong> · <a href="<?= e(url('twofa')) ?>#alle">Für alle ein- oder ausschalten</a></p><?php endif; ?>
     <h3 class="form-heading">Umfang (Module dieser Fraktion)</h3>
     <input type="hidden" name="modules_form" value="1">
     <div class="field w-full"><div class="choices">
         <?php foreach (FACTION_MODULES as $mk => $ml): ?><label class="choice"><input type="checkbox" name="modules[]" value="<?= e($mk) ?>"<?= module_enabled($mk) ? ' checked' : '' ?>> <?= e($ml) ?></label><?php endforeach; ?>
     </div><p class="hint">Ausgeschaltete Module verschwinden aus Menü und Rechten aller Ränge dieser Fraktion; Daten bleiben erhalten.</p></div>
-    <p class="hint w-full">Spielserver: Befehle werden beim Start der Resource übernommen (danach <code>restart sams_tablet</code>), alles andere innerhalb weniger Minuten.<?php if (!empty(current_user()['is_superadmin'])): ?> Portal-Adresse, API-Schlüssel und Einstellungen je Server (mehrere Staaten): <a href="<?= e(url('servers')) ?>">Spielserver</a>.<?php endif; ?></p>
+    <p class="hint w-full">Spielserver: Befehle werden beim Start der Resource übernommen (danach <code>restart document_tablet</code>), alles andere innerhalb weniger Minuten.<?php if (!empty(current_user()['is_superadmin']) && !host_mode()): ?> Portal-Adresse, API-Schlüssel und Einstellungen je Server (mehrere Staaten): <a href="<?= e(url('servers')) ?>">Spielserver</a>.<?php endif; ?></p>
     <h3 class="form-heading">Logo</h3>
     <div class="field w-half"><label>Eigenes Logo (PNG/JPG/WEBP, quadratisch empfohlen)</label><input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></div>
     <div class="field w-half"><span class="label">Aktuell</span><img src="<?= e(faction_logo()) ?>" alt="" style="height:64px">

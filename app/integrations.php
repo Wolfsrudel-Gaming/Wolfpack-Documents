@@ -8,8 +8,10 @@ defined('SAMS_ROOT') || exit;
  * Zwei Wege mit denselben Aufrufen (integration_call):
  *  - Von außen: public/integration.php mit einem Integrationsschlüssel (Administration → Schnittstellen). Jeder Schlüssel hat
  *    Rechte (Scopes) und optional eine Liste von Fraktionen. Ereignisse per Abfrage (events) oder Webhook (signiert).
- *  - Im Spiel: api.php?action=ext mit dem Schlüssel des Spielservers; sams_tablet stellt das als Lua-Exports bereit
- *    (exports.sams_tablet:Call(…), AddRecordEntry(…), …) und gibt Ereignisse als Server-Events weiter (sams:event).
+ *  - Im Spiel: api.php?action=ext mit dem Schlüssel des Spielservers; document_tablet stellt das als Lua-Exports bereit
+ *    (exports.document_tablet:Call(…), AddRecordEntry(…), …) und gibt Ereignisse als Server-Events weiter (sams:event).
+ *
+ * Alle Aufrufe mit Rechten, Parametern und Beispielen beschreibt dock_calls.php; die Bereiche liegen in dock_*.php.
  *
  * Grundsätze: Medizinische Inhalte gehen nie hinaus – Akten und Dokumente des Rettungsdienstes sind für Abfragen
  * gesperrt, Ereignisse aus medizinischen Fraktionen und aus Kanzleien tragen keine Personendaten. Schreiben (Akteneintrag,
@@ -22,12 +24,58 @@ const INTEGRATION_SCOPES = [
     'wanted.write'   => ['Fahndungen ausschreiben', 'Fahndung anlegen und erledigen (z. B. Blitzer, Kennzeichenerkennung)'],
     'documents.read' => ['Dokumente prüfen', 'Echtheitsprüfung und Dokumentliste einer Person (nur Eckdaten, ohne Rettungsdienst)'],
     'duty.read'      => ['Dienststatus lesen', 'Wer ist gerade im Dienst (je Fraktion)'],
-    'duty.write'     => ['Dienst stempeln', 'Dienst für ein Konto beginnen/beenden'],
-    'entries.write'  => ['Akteneinträge schreiben', 'Eintrag in eine Akte (Akte auf Wunsch anlegen)'],
+    'duty.write'     => ['Dienst stempeln', 'Ein- und ausstempeln, Dienstzeiten nachtragen'],
+    'users.read'     => ['Personal lesen', 'Personalliste, Ränge, Abteilungen, Qualifikationen'],
+    'users.write'    => ['Personal verwalten', 'Konten anlegen, ändern, befördern und sperren, Personalakte ergänzen (nie Hauptadministratoren und Leitungsränge)'],
+    'roster.read'    => ['Dienstplan lesen', 'Schichten und Einteilung'],
+    'roster.write'   => ['Dienstplan ändern', 'Schichten anlegen, löschen und Personal einteilen'],
+    'records.read'   => ['Akten lesen', 'Akten, Einträge und Vorgänge (nie Rettungsdienst und Kanzleien, nie Vertrauliches)'],
+    'records.write'  => ['Akten anlegen und ändern', 'Stammdaten einer Akte, Vorgänge anlegen und abschließen'],
+    'entries.write'  => ['Akteneinträge schreiben', 'Eintrag in eine Akte (Akte auf Wunsch anlegen), eigene Einträge ändern und löschen'],
     'alerts.write'   => ['Benachrichtigungen senden', 'Meldung an die Glocke der Mitglieder einer Fraktion'],
-    'requests.write' => ['Behördenanfragen stellen', 'Anfrage von einer Fraktion an eine andere'],
+    'documents.write' => ['Dokumente ausstellen', 'Dokumente im Namen eines Kontos ausstellen, stornieren und drucken'],
+    'invoices.read'  => ['Rechnungen lesen', 'Beträge und Zahlungsstand (ohne Rettungsdienst und Kanzleien)'],
+    'invoices.write' => ['Rechnungen ausstellen', 'Rechnungen und Bußgelder im Namen eines Kontos, Zahlungsstand setzen'],
+    'vehicles.read'  => ['Fahrzeugregister lesen', 'Fahrzeuge mit Halter und Status'],
+    'vehicles.write' => ['Fahrzeuge anmelden', 'An- und abmelden, Halter ändern, gestohlen oder beschlagnahmt melden'],
+    'flights.read'   => ['Flugbetrieb lesen', 'Luftfahrzeuge, angemeldete Flüge, Flugbuch'],
+    'flights.write'  => ['Flüge und Flugzeuge anmelden', 'Luftfahrzeuge verwalten, Flüge anmelden, starten und beenden'],
+    'licenses.read'  => ['Lizenzen lesen', 'Lizenzregister durchsuchen'],
+    'licenses.write' => ['Lizenzen erteilen', 'Erteilen, verlängern, sperren, entziehen'],
+    'custody.read'   => ['Haftbuch lesen', 'Wer ist in Haft, seit wann, wie lange'],
+    'custody.write'  => ['Haftbuch führen', 'In Haft nehmen, ändern, entlassen'],
+    'evidence.read'  => ['Asservaten lesen', 'Asservaten mit Beweismittelkette'],
+    'evidence.write' => ['Asservaten führen', 'Erfassen, entnehmen, übergeben, vernichten'],
+    'court.read'     => ['Gerichtstermine lesen', 'Termine mit Beteiligten'],
+    'court.write'    => ['Gerichtstermine setzen', 'Termine und Fristen anlegen und ändern'],
+    'requests.read'  => ['Behördenanfragen lesen', 'Ein- und ausgehende Anfragen (mit Rettungsdienst oder Kanzlei nur Betreff)'],
+    'requests.write' => ['Behördenanfragen stellen', 'Anfragen stellen und beantworten'],
+    'portal.read'    => ['Bürgerportal lesen', 'Terminanfragen und Bewerbungen'],
+    'portal.write'   => ['Bürgerportal bearbeiten', 'Termine und Bewerbungen beantworten'],
+    'equipment.read' => ['Geräte lesen', 'Geräte, Prüffristen, Atemschutz-Bereitschaft'],
+    'equipment.write' => ['Geräte prüfen', 'Geräte anlegen, Prüfungen, Atemschutz und Tauglichkeit eintragen'],
+    'stock.read'     => ['Medikamentenbestand lesen', 'Artikel und Mengen'],
+    'stock.write'    => ['Medikamentenbestand buchen', 'Zugang, Entnahme, Verwurf, Artikel anlegen'],
+    'dispatch.read'  => ['Einsätze lesen', 'Laufende und abgeschlossene Einsätze'],
+    'dispatch.write' => ['Einsätze melden', 'Einsätze einer eigenen Leitstelle, gemeinsame Einsatzberichte'],
+    'objects.read'   => ['Objektpläne lesen', 'Gebäude mit Gefahren und Zufahrten'],
+    'objects.write'  => ['Objektpläne pflegen', 'Objekte anlegen und ändern'],
+    'board.read'     => ['Aushänge lesen', 'Aushänge an alle'],
+    'board.write'    => ['Aushänge und Nachrichten', 'Aushang veröffentlichen, interne Nachricht im Namen eines Kontos senden'],
     'laws.read'      => ['Gesetzbuch lesen', 'Paragraphen mit Strafmaß'],
+    'forgeries.read'  => ['Fälschungen: Stufen abfragen', 'Fälschbare Dokumentarten, Stufen und Felder; Ereignis forgery.created (sonst nie sichtbar)'],
+    'forgeries.write' => ['Fälschungen anlegen', 'Gefälschte Dokumente erstellen oder den Fälscherrechner öffnen – nur für Crime-Skripte'],
+    'hacks.read'  => ['Systemeinbruch: Ziele abfragen', 'Angreifbare Behörden, Dokumentarten und Felder; Ereignisse hack.* (sonst nie sichtbar)'],
+    'hacks.write' => ['Systemeinbruch auslösen', 'Terminal öffnen, echte Dokumente und Akteneinträge einschleusen oder löschen – nur für Crime-Skripte'],
     'events.read'    => ['Ereignisse empfangen', 'Ereignisse abrufen (events) bzw. per Webhook zugestellt bekommen'],
+];
+
+/** Zeilen der Rechte-Übersicht (Teil vor dem Punkt => Bereich). */
+const INTEGRATION_SCOPE_AREAS = [
+    'duty' => 'Dienst', 'users' => 'Personal', 'roster' => 'Dienstplan', 'records' => 'Akten und Vorgänge', 'entries' => 'Akteneinträge', 'documents' => 'Dokumente', 'invoices' => 'Rechnungen und Bußgelder',
+    'vehicles' => 'Fahrzeuge', 'flights' => 'Flugzeuge und Flüge', 'persons' => 'Personenabfrage', 'wanted' => 'Fahndung', 'custody' => 'Haftbuch', 'evidence' => 'Asservaten', 'licenses' => 'Lizenzen und Führerscheine',
+    'court' => 'Gericht', 'laws' => 'Gesetzbuch', 'requests' => 'Behördenanfragen', 'portal' => 'Bürgerportal', 'equipment' => 'Geräte, Atemschutz, Tauglichkeit', 'stock' => 'Medikamentenbestand',
+    'dispatch' => 'Einsätze', 'objects' => 'Objektpläne', 'board' => 'Aushänge und Nachrichten', 'alerts' => 'Benachrichtigungen', 'events' => 'Ereignisse', 'forgeries' => 'Fälschungen (Crime)', 'hacks' => 'Systemeinbruch (Crime)',
 ];
 
 const INTEGRATION_EVENTS = [
@@ -39,10 +87,47 @@ const INTEGRATION_EVENTS = [
     'request.created'  => 'Behördenanfrage gestellt',
     'request.answered' => 'Behördenanfrage beantwortet/abgelehnt',
     'bill.paid'        => 'Rechnung im Spiel bezahlt',
+    'forgery.created'  => 'Fälschung gedruckt (nur mit dem Recht forgeries.read)',
+    'hack.alarm'       => 'Angriff bemerkt oder zurückverfolgt (nur mit dem Recht hacks.read)',
+    'hack.finished'    => 'Systemeinbruch beendet (nur mit dem Recht hacks.read)',
+    'record.created'   => 'Akte angelegt',
+    'entry.created'    => 'Akteneintrag geschrieben',
+    'case.opened'      => 'Vorgang angelegt oder wieder geöffnet',
+    'case.closed'      => 'Vorgang abgeschlossen',
+    'invoice.changed'  => 'Zahlungsstand einer Rechnung geändert',
+    'user.created'     => 'Konto angelegt',
+    'user.changed'     => 'Konto geändert (auch Beförderung)',
+    'user.locked'      => 'Konto gesperrt',
+    'user.unlocked'    => 'Konto entsperrt',
+    'shift.created'    => 'Schicht angelegt',
+    'shift.changed'    => 'Schicht geändert',
+    'vehicle.registered' => 'Fahrzeug angemeldet',
+    'vehicle.changed'  => 'Fahrzeug geändert (Halter, Status)',
+    'aircraft.registered' => 'Luftfahrzeug angemeldet',
+    'aircraft.changed' => 'Luftfahrzeug geändert, Wartung',
+    'flight.planned'   => 'Flug angemeldet',
+    'flight.started'   => 'Flug gestartet',
+    'flight.landed'    => 'Flug gelandet',
+    'flight.cancelled' => 'Flug abgesagt',
+    'license.issued'   => 'Lizenz erteilt',
+    'license.changed'  => 'Lizenz verlängert, gesperrt, entzogen, freigegeben',
+    'custody.intake'   => 'Person in Haft genommen',
+    'custody.released' => 'Person entlassen oder überstellt',
+    'evidence.created' => 'Asservat erfasst',
+    'evidence.moved'   => 'Asservat bewegt',
+    'hearing.created'  => 'Gerichtstermin angelegt',
+    'hearing.changed'  => 'Gerichtstermin geändert',
+    'equipment.created' => 'Gerät angelegt',
+    'equipment.checked' => 'Gerät geprüft',
+    'stock.low'        => 'Mindestbestand unterschritten',
+    'announcement.created' => 'Aushang veröffentlicht',
+    'appointment.requested' => 'Terminanfrage aus dem Bürgerportal',
+    'appointment.changed' => 'Terminanfrage beantwortet',
+    'application.created' => 'Bewerbung eingegangen',
     'integration.test' => 'Testereignis',
 ];
 
-/** Aufruf => benötigtes Recht ('' = jeder gültige Schlüssel). */
+/** Ältere Aufrufe (integration_do_…) => benötigtes Recht ('' = jeder gültige Schlüssel). Alle übrigen stehen mit ihrem Recht in dock_calls.php. */
 const INTEGRATION_ACTIONS = [
     'ping' => '', 'factions' => '',
     'person' => 'persons.read',
@@ -53,8 +138,17 @@ const INTEGRATION_ACTIONS = [
     'alert' => 'alerts.write',
     'request_create' => 'requests.write',
     'laws' => 'laws.read',
+    'forgery_options' => 'forgeries.read', 'forgery_skill' => 'forgeries.read', 'forgery_create' => 'forgeries.write', 'forgery_session' => 'forgeries.write', 'forgery_result' => 'forgeries.write',
+    'hack_options' => 'hacks.read', 'hack_session' => 'hacks.write', 'hack_result' => 'hacks.write', 'hack_document' => 'hacks.write', 'hack_entry' => 'hacks.write', 'hack_delete' => 'hacks.write',
     'events' => 'events.read',
 ];
+
+/** Alle Aufrufe => benötigtes Recht. */
+function integration_actions(): array
+{
+    static $all = null;
+    return $all ??= INTEGRATION_ACTIONS + array_map(fn($s) => (string) ($s['scope'] ?? ''), DOCK_CALLS);
+}
 
 /** Fraktionsarten, deren Ereignisse ohne Personendaten hinausgehen (Schweigepflicht, Mandatsgeheimnis). */
 const INTEGRATION_PRIVATE_KINDS = ['medical', 'law'];
@@ -136,7 +230,8 @@ function int_flag(array $in, string $key): bool
 /** Wer hat gehandelt? Für Protokoll und Akteneinträge. */
 function integration_label(?array $integ, ?array $actor): string
 {
-    return $actor ? user_display($actor) . ' (Spiel)' : ($integ ? 'Schnittstelle „' . $integ['name'] . '“' : 'Spielserver' . (game_server_label(game_server_id() ?: null) !== '' ? ' ' . game_server_label(game_server_id()) : ''));
+    $via = $integ ? 'Schnittstelle „' . $integ['name'] . '“' : 'Spielserver' . (game_server_label(game_server_id() ?: null) !== '' ? ' ' . game_server_label(game_server_id()) : '');
+    return $actor ? user_display($actor) . (!empty($actor['_as']) ? ' über ' . $via : ' (Spiel)') : $via;
 }
 
 // ------------------------------------------------------------ Ereignisse
@@ -144,6 +239,9 @@ function integration_label(?array $integ, ?array $actor): string
 /** Ereignis protokollieren (für events-Abfrage, Webhooks und das Lua-Relay). Payload ohne medizinische Inhalte! */
 function integration_event(string $event, array $payload, ?int $factionId = null, ?int $integrationId = null): void
 {
+    if (is_silent()) {
+        return;
+    }
     try {
         insert('integration_events', ['event' => $event, 'faction_id' => $factionId, 'server_id' => (function_exists('game_server_id') && game_server_id()) ? game_server_id() : null,
             'integration_id' => $integrationId, 'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'created_at' => now()]);
@@ -151,7 +249,7 @@ function integration_event(string $event, array $payload, ?int $factionId = null
         return; // vor der Migration
     }
     static $registered = false;
-    if (!$registered && PHP_SAPI !== 'cli' && integration_has_webhooks()) {
+    if (!$registered && PHP_SAPI !== 'cli' && !host_mode() && integration_has_webhooks()) {
         $registered = true;
         register_shutdown_function(function () {
             if (function_exists('fastcgi_finish_request')) {
@@ -240,8 +338,10 @@ function integration_events_for(?array $integ, int $since, int $limit = 100): ar
     $where = '(e.faction_id IS NULL OR e.faction_id IN (' . implode(',', $ids) . '))';
     $where .= $integ ? ' AND (e.integration_id IS NULL OR e.integration_id = ' . (int) $integ['id'] . ')' : ' AND e.integration_id IS NULL';
     if (!$integ && game_server_id()) {
-        $where .= ' AND (e.server_id IS NULL OR e.server_id = ' . game_server_id() . " OR e.event NOT IN ('duty.changed'))";
+        $where .= ' AND (e.server_id IS NULL OR e.server_id = ' . game_server_id() . " OR e.event NOT IN ('duty.changed', 'forgery.created', 'hack.alarm', 'hack.finished'))";
     }
+    // Jeder Bereich braucht sein Leserecht; Fälschungen und Einbrüche dürfen sich nicht über einen Behörden-Bot verraten
+    $where .= dock_event_filter(integration_scopes($integ));
     $filter = $integ ? array_values(array_filter(array_map('trim', explode(',', (string) $integ['event_filter'])))) : [];
     $rows = all("SELECT e.* FROM integration_events e WHERE e.id > ? AND $where ORDER BY e.id LIMIT " . max(1, min(500, $limit)), [$since]);
     $out = [];
@@ -277,6 +377,10 @@ function integration_signature(string $body, string $secret, string $timestamp):
 
 function integration_http_post(string $url, string $body, array $headers, int $timeout = 4): array
 {
+    if (host_mode()) {
+        $r = host_http('POST', $url, array_merge(['User-Agent: Wolfpack-Documents (' . SAMS_VERSION . ')', 'Content-Type: application/json'], $headers), $body, $timeout);
+        return [$r['status'], $r['body']];
+    }
     $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => $timeout, 'ignore_errors' => true, 'content' => $body,
         'header' => implode("\r\n", array_merge(['User-Agent: Wolfpack-Documents (' . SAMS_VERSION . ')', 'Content-Type: application/json'], $headers))]]);
     $res = @file_get_contents($url, false, $ctx);
@@ -433,16 +537,32 @@ function integration_readable_ids(?array $integ): array
  */
 function integration_call(string $action, array $in, ?array $integ, ?array $actor = null): array
 {
-    if (!array_key_exists($action, INTEGRATION_ACTIONS)) {
-        return ['ok' => false, 'error' => 'Unbekannter Aufruf: ' . mb_substr($action, 0, 40), 'actions' => array_keys(INTEGRATION_ACTIONS)];
+    $actions = integration_actions();
+    if (!array_key_exists($action, $actions)) {
+        return ['ok' => false, 'error' => 'Unbekannter Aufruf: ' . mb_substr($action, 0, 40), 'actions' => array_keys($actions)];
     }
-    $scope = INTEGRATION_ACTIONS[$action];
+    $scope = $actions[$action];
     if ($scope !== '' && !in_array($scope, integration_scopes($integ), true)) {
         return ['ok' => false, 'error' => 'Dem Schlüssel fehlt das Recht ' . $scope . '.', 'scope' => $scope];
     }
     $prev = fid();
     try {
+        $as = !$actor && int_in($in, 'as') !== '';
+        if ($as) { // im Namen eines Kontos: dessen Rang entscheidet zusätzlich zum Schlüssel
+            $actor = dock_as($in, $integ);
+        }
+        if (!function_exists('integration_do_' . $action)) {
+            return dock_call($action, $in, $integ, $actor);
+        }
+        if ($as) {
+            set_faction_context((int) $actor['faction_id']);
+            if (!dock_allowed(['actor' => $actor], DOCK_CALLS[$action]['perm'] ?? '')) {
+                dock_fail(user_display($actor) . ' darf das nicht (Recht ' . DOCK_CALLS[$action]['perm'] . ').');
+            }
+        }
         return ('integration_do_' . $action)($in, $integ, $actor);
+    } catch (DockError $e) {
+        return ['ok' => false, 'error' => $e->getMessage()];
     } finally {
         set_faction_context($prev);
     }
@@ -613,7 +733,12 @@ function integration_do_entry_create(array $in, ?array $integ, ?array $actor): a
     $types = entry_types((string) ($f['kind'] ?? 'medical'));
     $type = int_in($in, 'type', 64);
     $type = in_array($type, $types, true) ? $type : (in_array('Sonstiges', $types, true) ? 'Sonstiges' : $types[0]);
+    $case = dock_case_ref($in, (int) $p['id']);
+    $when = dock_time($in, 'occurred_at');
     $id = sky_entry($p, $type, $title, rtrim($content) . "\n\n— " . integration_label($integ, $actor) . ', ' . fmt_datetime(now()), $actor['id'] ?? null);
+    if ($extra = ($case ? ['case_id' => (int) $case['id']] : []) + ($when ? ['occurred_at' => $when] : []) + (int_flag($in, 'confidential') ? ['confidential' => 1] : [])) {
+        update('entries', $id, $extra);
+    }
     audit_as($actor['id'] ?? null, 'entry.create', 'patient', (int) $p['id'], $title . ' · ' . integration_label($integ, $actor));
     return ['ok' => true, 'entry_id' => $id, 'record_id' => (int) $p['id'], 'record_created' => !$existed, 'type' => $type];
 }

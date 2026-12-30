@@ -84,7 +84,7 @@ ob_start(); ?>
 
     <h2 class="w-full">Rollen-Sync (Discord-Rolle → Rang)</h2>
     <p class="hint w-full">Es gilt der höchste zugeordnete Rang. Wer keine zugeordnete Rolle hat, behält seinen Rang. Abgleich stündlich und bei jeder Discord-Anmeldung.
-        <?= $botReady ? '' : '<strong>Benötigt DISCORD_BOT_TOKEN und DISCORD_GUILD_ID in der .env.</strong>' ?> Rollen-ID: in Discord Entwicklermodus an, Rechtsklick auf die Rolle → „ID kopieren“.</p>
+        <?= $botReady ? '' : '<strong>Benötigt ' . (host_mode() ? 'Bot-Token und Server-ID in der server.cfg.' : 'DISCORD_BOT_TOKEN und DISCORD_GUILD_ID in der .env.') . '</strong>' ?> Rollen-ID: in Discord Entwicklermodus an, Rechtsklick auf die Rolle → „ID kopieren“.</p>
     <table class="list compact w-full" id="rolemap">
         <thead><tr><th>Discord-Rollen-ID</th><th>Rang</th></tr></thead>
         <tbody>
@@ -103,8 +103,9 @@ ob_start(); ?>
         <form method="post" class="inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="report">
             <select name="period"><option value="lastweek">Letzte Woche</option><option value="lastmonth">Letzter Monat</option></select><button class="btn small">Bericht jetzt senden</button></form>
         <?php if ($map): ?><form method="post" style="margin-top:.5rem"><?= csrf_field() ?><input type="hidden" name="action" value="sync"><button class="btn small"<?= $botReady ? '' : ' disabled' ?>>Rollen jetzt abgleichen</button></form><?php endif; ?>
-        <p class="hint">Discord-Login: <?= discord_configured() ? '<span class="badge green">eingerichtet</span>' : '<span class="badge grey">nicht eingerichtet</span> (DISCORD_CLIENT_ID/SECRET)' ?></p>
-        <p class="hint">Redirect-URIs für die Discord-App:<br><code><?= e(discord_staff_redirect()) ?></code><br><code><?= e(base_url() . '/portal.php?action=callback') ?></code></p>
+        <?php if (host_mode()): ?><p class="hint">Bot (für Direktnachrichten und Rollen-Sync) in der <code>server.cfg</code>: <code>set documents_discord_bot_token "…"</code> und <code>set documents_discord_guild_id "…"</code>. Webhooks brauchen keinen Bot.</p>
+        <?php else: ?><p class="hint">Discord-Login: <?= discord_configured() ? '<span class="badge green">eingerichtet</span>' : '<span class="badge grey">nicht eingerichtet</span> (DISCORD_CLIENT_ID/SECRET)' ?></p>
+        <p class="hint">Redirect-URIs für die Discord-App:<br><code><?= e(discord_staff_redirect()) ?></code><br><code><?= e(base_url() . '/portal.php?action=callback') ?></code></p><?php endif; ?>
     </div>
     <div class="card">
         <h2>Warteschlange</h2>

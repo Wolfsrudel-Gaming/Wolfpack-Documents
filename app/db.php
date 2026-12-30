@@ -17,12 +17,13 @@ function db(): PDO
             $c['database'],
             $c['charset'] ?? 'utf8mb4'
         );
-        $pdo = new PDO($dsn, $c['username'], $c['password']);
+        // rowCount() zählt gefundene statt nur geänderter Zeilen (wie SQLite): „nichts zu ändern“ ist kein Fehlschlag
+        $pdo = new PDO($dsn, $c['username'], $c['password'], [PDO::MYSQL_ATTR_FOUND_ROWS => true]);
     } else {
         $file = $c['sqlite'] ?? (SAMS_ROOT . '/storage/sams.sqlite');
         $pdo = new PDO('sqlite:' . $file);
         $pdo->exec('PRAGMA foreign_keys = ON');
-        $pdo->exec('PRAGMA journal_mode = WAL');
+        $pdo->exec('PRAGMA journal_mode = ' . (host_mode() ? 'TRUNCATE' : 'WAL')); // WAL braucht gemeinsamen Speicher, den es im Spielserver nicht gibt
     }
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
@@ -62,7 +63,7 @@ function scalar(string $sql, array $params = [])
 const FACTION_TABLES = ['users', 'patients', 'entries', 'documents', 'cases', 'document_drafts', 'ranks', 'departments', 'qualifications',
     'printers', 'price_list', 'custom_doc_types', 'duty_sessions', 'training_courses', 'wiki_pages', 'announcements', 'message_threads',
     'roster_shifts', 'medications', 'locations', 'appointments', 'portal_requests', 'applications', 'audit_log', 'wanted', 'agency_requests', 'game_bills',
-    'evidence', 'vehicles', 'custody', 'hearings', 'deadlines', 'licenses', 'objects', 'joint_reports', 'patient_vitals', 'equipment', 'breathing_log', 'aircraft', 'flights', 'fitness_records'];
+    'evidence', 'vehicles', 'custody', 'hearings', 'deadlines', 'licenses', 'objects', 'joint_reports', 'patient_vitals', 'equipment', 'breathing_log', 'aircraft', 'flights', 'flight_plans', 'fitness_records'];
 
 function insert(string $table, array $data): int
 {
@@ -132,6 +133,9 @@ function save_setting(string $key, string $value): void
 
 function audit(string $action, string $objectType = '', ?int $objectId = null, string $details = ''): void
 {
+    if (is_silent()) {
+        return;
+    }
     try {
         insert('audit_log', [
             'faction_id'  => (int) ($GLOBALS['sams_fid'] ?? 1),
@@ -146,4 +150,5 @@ function audit(string $action, string $objectType = '', ?int $objectId = null, s
     } catch (PDOException $e) {
         // Protokollierung darf den Betrieb nicht verhindern
     }
+    dock_audit_event($action, $objectId);
 }

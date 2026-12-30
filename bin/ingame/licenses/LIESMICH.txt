@@ -1,0 +1,18 @@
+Bestandteile fremder Software in diesem Ordner
+==============================================
+
+php8.3-cgi-node.js, php8.3-cgi.wasm, php8.3-*.so
+    PHP für WebAssembly: Pakete php-cgi-wasm, php-wasm-gd, php-wasm-mbstring, php-wasm-sqlite, php-wasm-zlib (Version 0.2.0)
+    Copyright 2024 Sean Morris · wahlweise Apache License 2.0 oder GPL 2.0, hier verwendet unter der Apache License 2.0
+    (php-wasm-LICENSE.txt, php-wasm-NOTICE.txt)
+    Unverändert übernommen, nur php8.3-cgi.wasm wurde umbenannt.
+
+    This product includes PHP software, freely available from <http://www.php.net/software/>  (PHP.txt)
+
+libfreetype.so    FreeType Project, FreeType License (FreeType.txt)
+libpng.so         PNG Reference Library License 2 (libpng.txt)
+libjpeg.so        This software is based in part on the work of the Independent JPEG Group.
+libwebp.so        Google, BSD-Lizenz (libwebp.txt)
+libonig.so        Oniguruma, K. Kosako, BSD-Lizenz (oniguruma.txt)
+libz.so           zlib, Jean-loup Gailly und Mark Adler (zlib.txt)
+libsqlite3.so     SQLite, gemeinfrei

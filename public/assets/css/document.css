@@ -430,6 +430,28 @@
 .forged.q-low .idc-art, .forged.q-low .idc-img { filter: hue-rotate(30deg) saturate(.5) contrast(.86) blur(.35px); } .forged.q-low .idc-seal { transform: translate(2.2mm, 1mm) rotate(-14deg); filter: blur(.9px) grayscale(.4); } .forged.q-low .idc-hand { font-size: 2.3mm !important; } .forged.q-low .idc-photo { transform: translate(.6mm, .4mm) rotate(-1.2deg); }
 .forged.q-low .qr, .forged.q-low .df-barcode { filter: blur(1.2px); }
 
+/* Fälschungen von der Werkbank (app/forgery_bench.php): Jeder Fehler stammt aus einem Handgriff und liegt genau dort, wo er passiert ist */
+.forged.bench { display: contents; }
+.forged.bench .fx-over { position: absolute; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.forged.bench .fx-over i { position: absolute; display: block; }
+.fx-paper .paper:not(.idcard) { background-color: var(--fx-paper); }
+.fx-paper .paper.idcard .fx-over { background: var(--fx-paper); background-blend-mode: multiply; opacity: 1; mix-blend-mode: multiply; }
+.fx-ink .paper { filter: hue-rotate(var(--fx-hue)) saturate(var(--fx-sat)); }
+.fx-reg .paper { filter: var(--fx-reg); }
+.fx-ink.fx-reg .paper { filter: hue-rotate(var(--fx-hue)) saturate(var(--fx-sat)) var(--fx-reg); }
+.fx-stamp .sig-stamp, .fx-stamp .idc-seal { transform: var(--fx-stamp); opacity: var(--fx-stamp-o); filter: blur(var(--fx-stamp-b)) drop-shadow(var(--fx-slip) calc(var(--fx-slip) * .4) .2px rgba(30, 40, 90, .35)); }
+.fx-photo .idc-photo:not(.ghost) { transform: var(--fx-photo); }
+.fx-foil .idc-foil { transform: var(--fx-foil); }
+.fx-cut .paper { clip-path: var(--fx-cut); border-radius: 0; }
+.fx-smear .sig-img { filter: drop-shadow(var(--fx-smear) .3mm .4px rgba(25, 40, 95, .45)); }
+.fx-burn { width: 17%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; mix-blend-mode: multiply;
+    background: radial-gradient(circle, rgba(74, 38, 12, .95) 0, rgba(128, 74, 26, .75) 28%, rgba(196, 146, 80, .45) 55%, rgba(230, 200, 150, 0) 74%); }
+.fx-bubble { aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .75), rgba(255, 255, 255, .12) 45%, rgba(20, 30, 50, .22) 82%, rgba(255, 255, 255, .55) 94%, rgba(255, 255, 255, 0)); }
+.fx-stripes { inset: 0; background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0) 0 4%, rgba(255, 255, 255, .7) 5.2%, rgba(255, 255, 255, 0) 6.8% 9%, rgba(255, 255, 255, .45) 9.8%, rgba(255, 255, 255, 0) 11%); }
+.fx-milky { inset: 0; background: linear-gradient(115deg, rgba(240, 244, 248, .8), rgba(240, 244, 248, .45) 40%, rgba(240, 244, 248, .85)); }
+.fx-waves { inset: 0; background: repeating-radial-gradient(ellipse at 20% 120%, rgba(0, 0, 0, .22) 0 1.2%, rgba(255, 255, 255, .5) 2.2%, rgba(0, 0, 0, 0) 4%, rgba(0, 0, 0, .1) 5.5%); }
+.fx-gap { height: .35mm; transform: translate(-50%, -50%); background: #fff; opacity: .9; }
+
 /* ---------------------------------------------------- US-Vorlagenset: Prescription */
 .paper.us-rx { background: #f4f8fb; border-top: 3mm solid #1f4e79; font-family: Arial, Helvetica, sans-serif; }
 .paper.us-rx.us-rx-cii { border-top-color: #8a1c1c; background: #fdf6f2; }

@@ -143,6 +143,10 @@ function permission_catalog(): array
             'wanted.view'   => 'Fahndungen und Haftbefehle einsehen',
             'wanted.manage' => 'Personen und Fahrzeuge zur Fahndung ausschreiben und Fahndungen erledigen',
         ],
+        'IT-Forensik' => [
+            'forensics.view'   => 'Spuren von Einbrüchen ins Behördennetz einsehen (Justiz: alle, Polizei: weitergegebene)',
+            'forensics.manage' => 'Vorfälle bearbeiten und (Justiz) an die Polizei weitergeben',
+        ],
         'Behördenanfragen' => [
             'requests.view'   => 'Anfragen der eigenen Behörde einsehen',
             'requests.manage' => 'Anfragen an andere Behörden stellen und eingehende beantworten',
