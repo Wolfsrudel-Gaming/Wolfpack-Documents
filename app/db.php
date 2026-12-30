@@ -23,7 +23,7 @@ function db(): PDO
         $file = $c['sqlite'] ?? (SAMS_ROOT . '/storage/sams.sqlite');
         $pdo = new PDO('sqlite:' . $file);
         $pdo->exec('PRAGMA foreign_keys = ON');
-        $pdo->exec('PRAGMA journal_mode = WAL');
+        $pdo->exec('PRAGMA journal_mode = ' . (host_mode() ? 'TRUNCATE' : 'WAL')); // WAL braucht gemeinsamen Speicher, den es im Spielserver nicht gibt
     }
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);

@@ -572,7 +572,7 @@ function barcode_svg(string $text, float $height = 34): string
 function qr_html(array $doc, string $class = 'qr'): string
 {
     $code = $doc['verify_code'] ?? '';
-    $data = $code !== '' ? verify_url($code) : base_url() . '/verify.php';
+    $data = host_mode() ? ($code ?: 'ENTWURF') : ($code !== '' ? verify_url($code) : base_url() . '/verify.php');
     return '<div class="' . e($class) . '" data-qr="' . e($data) . '"></div>';
 }
 
@@ -589,7 +589,7 @@ function doc_footer(array $doc, string $extra = ''): string
             <?= qr_html($doc) ?>
             <div>
                 <strong><?= e(dt('Echtheit prüfen')) ?></strong><br>
-                <?= e(preg_replace('#^https?://#', '', base_url())) ?>/verify.php<br>
+                <?= e(verify_place()) ?><br>
                 <?= e(dt('Prüfcode:')) ?> <span class="mono"><?= e(chunk_split(doc_code_display((string) ($doc['verify_code'] ?? '')), 4, ' ')) ?></span>
                 <div class="df-barcode"><?= barcode_svg(doc_code_display((string) ($doc['number'] ?? 'ENTWURF'))) ?><span class="mono"><?= e(doc_code_display((string) ($doc['number'] ?? ''))) ?></span></div>
             </div>
@@ -710,47 +710,54 @@ function remote_image_error(string $url): string
     return is_file($fail) ? ((string) file_get_contents($fail) ?: 'unbekannter Fehler') : '';
 }
 
+const REMOTE_IMAGE_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+
 /** @return array{0: string, 1: string} [data-URI, Fehlergrund] */
 function remote_image_fetch(string $url): array
 {
     $current = $url;
     for ($hop = 0; $hop < 4; $hop++) {
-        $parts = parse_url($current);
-        $host = trim((string) ($parts['host'] ?? ''), '[]');
-        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        if ($host === '' || !in_array($scheme, ['http', 'https'], true)) {
-            return ['', 'ungültige Adresse'];
+        if (host_mode()) {
+            $r = host_http('GET', $current, ['User-Agent: ' . REMOTE_IMAGE_AGENT, 'Accept: image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8']);
+            [$status, $location, $err, $body] = [$r['status'], $r['location'], $r['error'], $r['body']];
+        } else {
+            $parts = parse_url($current);
+            $host = trim((string) ($parts['host'] ?? ''), '[]');
+            $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+            if ($host === '' || !in_array($scheme, ['http', 'https'], true)) {
+                return ['', 'ungültige Adresse'];
+            }
+            // Adresse auflösen (IPv4, sonst IPv6) und nur öffentliche Ziele erlauben
+            $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : (gethostbynamel($host)[0] ?? '');
+            if ($ip === '' && function_exists('dns_get_record')) {
+                $ip = (string) (@dns_get_record($host, DNS_AAAA)[0]['ipv6'] ?? '');
+            }
+            if ($ip === '') {
+                return ['', 'Rechnername nicht auflösbar (DNS) – hat der Webserver Internetzugang?'];
+            }
+            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) && !getenv('SAMS_ALLOW_LOCAL_FETCH')) {
+                return ['', 'interne Adresse nicht erlaubt'];
+            }
+            $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+            $body = '';
+            $ch = curl_init($current);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => false, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4,
+                CURLOPT_RESOLVE => [$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)], CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                // manche Bildseiten blockieren unbekannte Programme – wie ein Browser anfragen
+                CURLOPT_USERAGENT => REMOTE_IMAGE_AGENT,
+                CURLOPT_HTTPHEADER => ['Accept: image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8'],
+                CURLOPT_WRITEFUNCTION => function ($c, $chunk) use (&$body) {
+                    $body .= $chunk;
+                    return strlen($body) > 3 * 1024 * 1024 ? 0 : strlen($chunk); // zu groß → abbrechen
+                },
+            ]);
+            curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $location = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+            $err = curl_error($ch);
+            curl_close($ch);
         }
-        // Adresse auflösen (IPv4, sonst IPv6) und nur öffentliche Ziele erlauben
-        $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : (gethostbynamel($host)[0] ?? '');
-        if ($ip === '' && function_exists('dns_get_record')) {
-            $ip = (string) (@dns_get_record($host, DNS_AAAA)[0]['ipv6'] ?? '');
-        }
-        if ($ip === '') {
-            return ['', 'Rechnername nicht auflösbar (DNS) – hat der Webserver Internetzugang?'];
-        }
-        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) && !getenv('SAMS_ALLOW_LOCAL_FETCH')) {
-            return ['', 'interne Adresse nicht erlaubt'];
-        }
-        $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        $body = '';
-        $ch = curl_init($current);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => false, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_RESOLVE => [$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)], CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            // manche Bildseiten blockieren unbekannte Programme – wie ein Browser anfragen
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-            CURLOPT_HTTPHEADER => ['Accept: image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8'],
-            CURLOPT_WRITEFUNCTION => function ($c, $chunk) use (&$body) {
-                $body .= $chunk;
-                return strlen($body) > 3 * 1024 * 1024 ? 0 : strlen($chunk); // zu groß → abbrechen
-            },
-        ]);
-        curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        $location = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
-        $err = curl_error($ch);
-        curl_close($ch);
         if ($status >= 300 && $status < 400 && $location !== '') {
             $current = $location;
             continue;

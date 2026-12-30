@@ -43,7 +43,7 @@ check($doc && $doc['valid_until'] === date('Y-m-d', strtotime('+12 months')) && 
 check((bool) tval("SELECT 1 FROM entries WHERE patient_id = ? AND confidential = 1 AND content LIKE '%Trommelfell%'", [$pid]), 'Befunde als vertraulicher Akteneintrag');
 $rec = trow('SELECT * FROM fitness_records WHERE document_id = ?', [$doc['id']]);
 check($rec && (int) $rec['faction_id'] === $tas && (int) $rec['user_id'] === $tasUser && $rec['result'] === 'bedingt' && $rec['restrictions'] === 'Tauchtiefe max. 20 m', 'Ergebnis an die Dienststelle übermittelt');
-check(tval('SELECT status FROM agency_requests WHERE id = ?', [$req['id']]) === 'done' && (bool) tval("SELECT 1 FROM notifications WHERE user_id = ? AND kind = 'fitness'", [$tasUser]), 'Anforderung erledigt, Person benachrichtigt');
+check(tval('SELECT status FROM agency_requests WHERE id = ?', [$req['id']]) === 'answered' && (bool) tval("SELECT 1 FROM notifications WHERE user_id = ? AND kind = 'fitness'", [$tasUser]), 'Anforderung erledigt, Person benachrichtigt');
 $sams->get('/index.php?p=document&id=' . $doc['id']);
 check($sams->has('übermittelt an') && $sams->has('Technische Abteilung Spezialrettung'), 'SAMS sieht, an wen übermittelt wurde');
 $c->get('/index.php?p=fitness');

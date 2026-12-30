@@ -31,7 +31,7 @@ if (is_post()) {
         update('portal_requests', $id, ['status' => $status, 'reply' => $note !== '' ? $note : $r['reply'], 'handled_by' => $me['id'], 'handled_at' => now()]);
         audit('portal.request', 'request', $id, (REQUEST_KINDS[$r['kind']] ?? $r['kind']) . ' → ' . $status);
         if ($status !== $r['status'] && in_array($status, ['done', 'rejected'], true) && ($cit = one('SELECT discord_id FROM citizens WHERE id = ?', [$r['citizen_id']]))) {
-            notify_dm((string) $cit['discord_id'], 'Dein Antrag beim ' . org('org_short') . ' („' . (REQUEST_KINDS[$r['kind']] ?? $r['kind']) . '“) wurde ' . ($status === 'done' ? 'bearbeitet' : 'abgelehnt') . '. Details im Bürgerportal: ' . base_url() . '/portal.php?page=requests');
+            notify_dm((string) $cit['discord_id'], 'Dein Antrag beim ' . org('org_short') . ' („' . (REQUEST_KINDS[$r['kind']] ?? $r['kind']) . '“) wurde ' . ($status === 'done' ? 'bearbeitet' : 'abgelehnt') . '. Details im Bürgerportal' . (web_link('portal.php?page=requests', ': ') ?: '.'));
         }
         flash('success', 'Antrag aktualisiert.');
     } elseif ($tab === 'applications' && can('portal.applications') && ($ap = fone('applications', $id))) {

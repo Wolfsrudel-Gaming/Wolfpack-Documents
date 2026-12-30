@@ -261,7 +261,7 @@ ob_start(); ?>
         <?php if (can('documents.print') && $doc['status'] !== 'revoked'): ?><a class="btn primary" href="#print"><?= icon('print') ?>Im Spiel drucken</a><?php endif; ?>
         <button class="btn" onclick="window.print()" data-browser-only>Drucken / PDF</button>
         <button class="btn" data-export-png="<?= e($fileName) ?>">Als Bild speichern</button>
-        <button class="btn" data-copy="<?= e(verify_url($doc['verify_code'])) ?>">Prüflink kopieren</button>
+        <button class="btn" data-copy="<?= e(host_mode() ? $doc['verify_code'] : verify_url($doc['verify_code'])) ?>"><?= host_mode() ? 'Prüfcode kopieren' : 'Prüflink kopieren' ?></button>
         <?php if (can('documents.issue.' . $doc['type'])): ?><a class="btn" href="<?= e(url('document_new', ['type' => $doc['type'], 'from' => $id])) ?>">Als Vorlage verwenden</a><?php endif; ?>
         <?php if ($doc['patient_id']): ?><a class="btn" href="<?= e(url('patient', ['id' => $doc['patient_id']])) ?>">Zur Akte</a><?php endif; ?>
         <?php if (!empty($doc['case_id'])): ?><a class="btn" href="<?= e(url('case', ['id' => $doc['case_id']])) ?>">Zum Fall</a><?php endif; ?>
@@ -500,7 +500,7 @@ ob_start(); ?>
             <?= csrf_field() ?><input type="hidden" name="action" value="share">
             <div class="field w-full"><div class="choices">
                 <?php if ($shareFactions): ?><label class="choice"><input type="radio" name="kind" value="faction" checked> An eine Behörde im System (alle Berechtigten dort)</label><?php endif; ?>
-                <label class="choice"><input type="radio" name="kind" value="link"<?= $shareFactions ? '' : ' checked' ?>> Geheimer Link (z. B. für Ermittlungsakte)</label>
+                <?php if (!host_mode()): ?><label class="choice"><input type="radio" name="kind" value="link"<?= $shareFactions ? '' : ' checked' ?>> Geheimer Link (z. B. für Ermittlungsakte)</label><?php endif; ?>
                 <label class="choice"><input type="radio" name="kind" value="user"<?= $shareAccounts ? '' : ' disabled' ?>> An ein Behördenkonto<?= $shareAccounts ? '' : ' (keine Konten mit dem Recht „Freigegebene Dokumente ansehen“)' ?></label>
             </div></div>
             <?php if ($shareFactions): ?><div class="field w-half"><label>Behörde (bei „An eine Behörde“)</label><select name="target_faction_id"><?php foreach ($shareFactions as $sf): ?><option value="<?= (int) $sf['id'] ?>"><?= e($sf['name']) ?></option><?php endforeach; ?></select></div><?php endif; ?>

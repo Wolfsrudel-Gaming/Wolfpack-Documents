@@ -35,7 +35,7 @@
         state.origin = origin;
         state.user = user;
         $('who').textContent = user ? user.name + (user.rank ? ' · ' + user.rank : '') : '';
-        show('login', false); show('btn-logout', true);
+        show('login', false); show('btn-logout', !!user); // ohne Dienstzugang: Bürgerportal, Echtheitsprüfung
         var frame = $('frame');
         // Seite behalten, wenn das Tablet nur geschlossen und wieder geöffnet wurde
         if (frame.src && state.frameUser && user && state.frameUser === user.id) {

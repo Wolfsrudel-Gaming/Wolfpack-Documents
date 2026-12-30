@@ -62,14 +62,22 @@ ob_start(); ?>
         <h2>Version</h2>
         <dl class="kv">
             <dt>Version</dt><dd><?= e(SAMS_VERSION) ?></dd>
-            <dt>Commit</dt><dd class="mono"><?= e($git['commit'] !== '' ? substr($git['commit'], 0, 12) : '–') ?></dd>
+            <?php if (!host_mode()): ?><dt>Commit</dt><dd class="mono"><?= e($git['commit'] !== '' ? substr($git['commit'], 0, 12) : '–') ?></dd>
             <dt>Branch (lokal)</dt><dd class="mono"><?= e($git['branch'] ?: '–') ?></dd>
-            <dt>Folgt Branch</dt><dd class="mono"><?= e(cfg('update.remote', 'origin') . '/' . cfg('update.branch', 'main')) ?></dd>
+            <dt>Folgt Branch</dt><dd class="mono"><?= e(cfg('update.remote', 'origin') . '/' . cfg('update.branch', 'main')) ?></dd><?php endif; ?>
             <dt>Datenbank</dt><dd><?= e(db_driver() === 'mysql' ? 'MySQL / MariaDB' : 'SQLite') ?> · <?= count(ran_migrations()) ?> Migrationen</dd>
             <dt>PHP</dt><dd><?= e(PHP_VERSION) ?></dd>
         </dl>
     </section>
 
+    <?php if (host_mode()): ?>
+    <section class="card">
+        <h2>Betrieb im FiveM-Server</h2>
+        <p>Das System läuft ohne Webseite in der Resource <code>document_system</code>. Aktualisieren: neue Fassung über den alten Ordner kopieren
+            und die Resource neu starten. Der Ordner <code>data/</code> enthält alle Daten und muss dabei erhalten bleiben.</p>
+        <p class="muted small">Datenbank-Änderungen laufen beim Start automatisch, vorher wird gesichert.</p>
+    </section>
+    <?php else: ?>
     <section class="card">
         <div class="card-head"><h2>Auto-Update</h2>
             <form method="post"><?= csrf_field() ?><button class="btn" name="action" value="check_update">Jetzt auf Updates prüfen</button></form>
@@ -89,30 +97,31 @@ ob_start(); ?>
             <p class="hint">Der Update-Timer hat in den letzten 10 Minuten nicht geprüft. Einrichtung siehe README, Abschnitt „Auto-Update“.</p>
         <?php endif; ?>
     </section>
+    <?php endif; ?>
 </div>
 
 <section class="card">
     <div class="card-head"><h2>Datensicherung</h2>
         <form method="post"><?= csrf_field() ?><button class="btn" name="action" value="backup">Backup jetzt erstellen</button></form>
     </div>
-    <p class="muted small">Backups liegen in <code>storage/backups/</code> und werden nach <?= (int) cfg('backup_keep_days', 14) ?> Tagen gelöscht. Vor jedem Update wird automatisch gesichert.</p>
+    <p class="muted small">Backups liegen in <code><?= host_mode() ? 'document_system/data/storage/backups/' : 'storage/backups/' ?></code> und werden nach <?= (int) cfg('backup_keep_days', 14) ?> Tagen gelöscht. Vor jedem Update wird automatisch gesichert.</p>
     <table class="list compact">
         <thead><tr><th>Zeitpunkt</th><th>Datei</th><th class="right">Größe</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($backups as $b): ?>
             <tr><td><?= e(date('d.m.Y H:i', $b['time'])) ?></td><td class="mono"><?= e($b['file']) ?></td>
                 <td class="right"><?= e(number_format($b['size'] / 1024, 1, ',', '.')) ?> KB</td>
-                <td class="right"><a href="<?= e(url('system', ['download' => $b['file']])) ?>">Herunterladen</a></td></tr>
+                <td class="right"><?php if (!host_mode()): ?><a href="<?= e(url('system', ['download' => $b['file']])) ?>">Herunterladen</a><?php endif; ?></td></tr>
         <?php endforeach; ?>
         <?php if (!$backups): ?><tr><td colspan="4" class="muted">Noch keine Backups.</td></tr><?php endif; ?>
         </tbody>
     </table>
 </section>
 
-<section class="card">
+<?php if (!host_mode()): ?><section class="card">
     <h2>Update-Protokoll</h2>
     <pre class="logbox"><?= e($updateLog !== '' ? $updateLog : 'Noch keine Einträge.') ?></pre>
-</section>
+</section><?php endif; ?>
 <?php
 $content = ob_get_clean();
 $title = 'System';

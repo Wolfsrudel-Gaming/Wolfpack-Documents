@@ -17,6 +17,7 @@
  *   php bin/sams cron                       Regelmäßige Aufgaben (läuft mit dem Update-Timer mit):
  *                                           Discord-Nachrichten senden, Berichte, Rollen-Sync, Dienstzeiten
  *   php bin/sams report weekly|monthly      Bericht sofort nach Discord senden (letzte Woche / letzter Monat)
+ *   php bin/sams export-ingame [ordner]     Alle Daten für den Betrieb ohne Webseite (Resource document_system) verpacken
  *   php bin/sams api-docs                   Aufrufliste in docs/API.md aus app/dock_calls.php neu schreiben (für Entwickler)
  */
 declare(strict_types=1);
@@ -27,6 +28,7 @@ if (PHP_SAPI !== 'cli') {
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 require SAMS_ROOT . '/app/backup.php';
+require SAMS_ROOT . '/app/cron.php';
 
 $cmd = $argv[1] ?? 'help';
 $args = array_slice($argv, 2);
@@ -100,14 +102,7 @@ switch ($cmd) {
             $out('Benutzer nicht gefunden.');
             exit(1);
         }
-        $pw = generate_password();
-        update('users', (int) $u['id'], [
-            'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'must_change_password' => 1, 'active' => 1,
-            'totp_enabled' => 0, 'totp_secret' => '', 'recovery_codes' => '',
-        ]);
-        end_sessions((int) $u['id']);
-        q("DELETE FROM login_attempts WHERE username = ?", [$u['username']]);
-        audit('user.password_reset', 'user', (int) $u['id'], $u['username'] . ' – über Kommandozeile');
+        $pw = reset_user_password($u, 'über Kommandozeile');
         $out("Einmalpasswort für {$u['username']}: $pw");
         $out('Konto entsperrt, 2FA zurückgesetzt. Beim Login muss ein neues Passwort festgelegt werden.');
         break;
@@ -206,58 +201,12 @@ switch ($cmd) {
         exit($errors ? 1 : 0);
 
     case 'cron':
-        duty_autoclose();
-        // Je Fraktion: Berichte (eigene Webhooks), Rollen-Sync (eigene Zuordnung), Dienstplan-Erinnerungen
-        each_faction(function (array $f) use ($out) {
-            $tag = count(factions()) > 1 ? '[' . ($f['short'] ?: $f['name']) . '] ' : '';
-            // Wochenbericht montags ab 8 Uhr für die Vorwoche, Monatsbericht am 1. ab 8 Uhr
-            if ((int) date('G') >= 8) {
-                if (setting('report_weekly', '0') === '1' && date('N') === '1' && setting('report_last_weekly') !== date('o-W')) {
-                    [$from, $to, $label] = stats_period('lastweek');
-                    notify_webhook('reports', stats_discord_embed(stats_collect($from, $to), $label));
-                    save_setting('report_last_weekly', date('o-W'));
-                    $out($tag . 'Wochenbericht ' . $label . ' eingereiht.');
-                }
-                if (setting('report_monthly', '0') === '1' && date('j') === '1' && setting('report_last_monthly') !== date('Y-m')) {
-                    [$from, $to, $label] = stats_period('lastmonth');
-                    notify_webhook('reports', stats_discord_embed(stats_collect($from, $to), $label));
-                    save_setting('report_last_monthly', date('Y-m'));
-                    $out($tag . 'Monatsbericht ' . $label . ' eingereiht.');
-                }
-            }
-            // Rollen-Sync stündlich
-            if (discord_role_map() && time() - (int) setting('discord_last_sync_f' . $f['id'], '0') >= 3600) {
-                save_setting('discord_last_sync_f' . $f['id'], (string) time());
-                foreach (discord_sync_all() as $c) {
-                    $out($tag . 'Rollen-Sync: ' . $c);
-                }
-            }
-            if ($r = roster_cron()) {
-                $out($tag . "Dienstplan: $r Erinnerung(en)/Warnung(en).");
-            }
-            if ($r = fire_cron()) {
-                $out($tag . "Geräte/Atemschutz: $r Hinweis(e) auf fällige Prüfungen.");
-            }
-            if ($r = fitness_cron()) {
-                $out($tag . "Tauglichkeit: $r Nachweis(e) laufen bald ab.");
-            }
-            if ($r = license_cron()) {
-                $out($tag . "Lizenzen: $r laufen bald ab.");
-            }
-            if ($r = court_cron()) {
-                $out($tag . "Gericht: $r Erinnerung(en) zu Terminen und Fristen.");
-            }
-        });
-        if ($r = integration_deliver()) {
-            $out("Schnittstellen: $r Ereignis(se) per Webhook zugestellt.");
-        }
-        if ($r = integration_cleanup()) {
-            $out("Schnittstellen: $r alte(s) Ereignis(se) gelöscht.");
-        }
-        $n = discord_flush(100);
-        if ($n) {
-            $out("$n Discord-Nachricht(en) gesendet.");
-        }
+        run_cron($out);
+        break;
+
+    case 'export-ingame':
+        require SAMS_ROOT . '/app/move.php';
+        $out('Fertig: ' . export_ingame($args[0] ?? '', $out));
         break;
 
     case 'report':

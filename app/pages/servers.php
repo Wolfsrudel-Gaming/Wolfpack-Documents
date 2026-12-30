@@ -6,6 +6,10 @@ if (empty($me['is_superadmin'])) {
     forbidden('Spielserver verwaltet nur der Hauptadministrator.');
 }
 
+if (host_mode()) {
+    not_found('Ohne Webseite gehört das System fest zu diesem einen Spielserver. Hier gibt es nichts zu verbinden.');
+}
+
 if (is_post()) {
     csrf_check();
     $action = post('action');

@@ -11,8 +11,10 @@ local function openTablet(res)
         return Notify(res.error, 'error')
     end
     isOpen = true
-    Session.loggedIn = res.loggedIn
-    Session.user = res.user
+    if not res.guest then -- Bürgerportal und Echtheitsprüfung ändern nichts am Dienstzugang
+        Session.loggedIn = res.loggedIn
+        Session.user = res.user
+    end
     StartPropAnim(Config.Anim.tablet)
     SetNuiFocus(true, true)
     SendNUIMessage({ action = 'openTablet', loggedIn = res.loggedIn, url = res.url, origin = res.origin, user = res.user })
@@ -45,6 +47,19 @@ SamsCommand('tablet', Config.Command, function()
     end
     openTablet()
 end, 'DocumentTablet öffnen')
+
+-- Ohne Webseite gibt es Bürgerportal und Echtheitsprüfung nur hier im Spiel: eigene Befehle, kein Dienstzugang nötig
+CreateThread(function()
+    if not lib.callback.await('sams:tablet:isLocal', false) then return end
+    local function open(name)
+        return function()
+            if isOpen then return end
+            openTablet(lib.callback.await('sams:tablet:page', false, name))
+        end
+    end
+    SamsCommand('portal', Config.PortalCommand or 'buergerportal', open('portal'), 'Bürgerportal öffnen')
+    SamsCommand('verify', Config.VerifyCommand or 'echtheit', open('verify'), 'Echtheit eines Dokuments prüfen')
+end)
 
 OpenTablet = openTablet
 Export('openTablet', function() openTablet() end)

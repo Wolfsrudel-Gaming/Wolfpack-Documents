@@ -5,7 +5,7 @@ lua54 'yes'
 name 'document_tablet'
 description 'Wolfpack Documents – Tablet, Drucker und Dokument-Items im Spiel'
 author 'Wolfpack Gaming'
-version '1.18.0'
+version '1.19.0'
 
 provide 'sams_tablet' -- Name bis 1.17: Abhängigkeiten anderer Resourcen bleiben erfüllt
 

@@ -159,6 +159,6 @@ function portal_answer_application(array $ap, string $status, string $note, ?int
 {
     update('applications', (int) $ap['id'], ['status' => $status, 'staff_note' => $note !== '' ? $note : $ap['staff_note'], 'handled_by' => $userId, 'handled_at' => now()]);
     if ($status !== $ap['status'] && $status !== 'new' && ($cit = one('SELECT discord_id FROM citizens WHERE id = ?', [$ap['citizen_id']]))) {
-        notify_dm((string) $cit['discord_id'], 'Neuigkeiten zu deiner Bewerbung beim ' . org('org_short') . ': ' . PORTAL_STATUS[$status][1] . '. Details im Bürgerportal: ' . base_url() . '/portal.php?page=apply');
+        notify_dm((string) $cit['discord_id'], 'Neuigkeiten zu deiner Bewerbung beim ' . org('org_short') . ': ' . PORTAL_STATUS[$status][1] . '. Details im Bürgerportal' . (web_link('portal.php?page=apply', ': ') ?: '.'));
     }
 }

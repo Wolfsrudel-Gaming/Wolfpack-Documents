@@ -23,6 +23,7 @@ date_default_timezone_set(cfg('timezone', 'Europe/Berlin'));
 mb_internal_encoding('UTF-8');
 
 require __DIR__ . '/helpers.php';
+require __DIR__ . '/host.php';
 require __DIR__ . '/db.php';
 require __DIR__ . '/factions.php';
 require __DIR__ . '/migrations.php';

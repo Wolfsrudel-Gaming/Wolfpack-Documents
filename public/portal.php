@@ -54,6 +54,11 @@ if ($action === 'logout' && is_post()) {
 }
 
 $c = current_citizen();
+// Ohne Webseite: Der Spielserver kennt den Spieler, eine Anmeldung bei Discord ist nicht nötig
+if (!$c && ($hp = host_player())) {
+    $c = citizen_login(['id' => $hp['id'], 'global_name' => $hp['name']]);
+    $c = (int) $c['blocked'] ? null : $c;
+}
 
 // -------------------------------------------------------------- Aktionen
 if ($c && is_post()) {
@@ -152,7 +157,7 @@ if (!isset($tabs[$page])) {
     <?php if ($c): ?>
         <form method="post" action="<?= e($purl(['action' => 'logout'])) ?>" class="portal-user">
             <?php if ($c['avatar']): ?><img src="<?= e($c['avatar']) ?>" alt="" referrerpolicy="no-referrer"><?php endif; ?>
-            <span><?= e($c['ic_name'] ?: $c['discord_name']) ?></span><?= csrf_field() ?><button class="btn small">Abmelden</button>
+            <span><?= e($c['ic_name'] ?: $c['discord_name']) ?></span><?php if (!host_mode()): ?><?= csrf_field() ?><button class="btn small">Abmelden</button><?php endif; ?>
         </form>
     <?php endif; ?>
 </header>
@@ -167,7 +172,7 @@ if (!isset($tabs[$page])) {
             <a class="btn primary discord-btn" href="<?= e($purl(['action' => 'login'])) ?>">Mit Discord anmelden</a>
             <p class="hint">Wir erhalten von Discord nur deinen Benutzernamen und deine ID.</p>
         <?php else: ?>
-            <p class="muted">Die Anmeldung mit Discord ist noch nicht eingerichtet.</p>
+            <p class="muted"><?= host_mode() ? 'Für das Bürgerportal muss Discord mit deinem FiveM verbunden sein (Discord starten, dann FiveM neu starten).' : 'Die Anmeldung mit Discord ist noch nicht eingerichtet.' ?></p>
         <?php endif; ?>
         <?php if ($devLogin): ?>
             <form method="post" action="<?= e($purl(['action' => 'devlogin'])) ?>" class="form-grid dev-login">

@@ -10,6 +10,7 @@ mit Tinteneffekt, handschriftliche Unterschrift, Barcode und QR-Code zur Echthei
 - **PHP 8.2+** und **MySQL/MariaDB**, keine Frameworks, keine Build-Schritte
 - Betrieb auf einem Linux-Server, wahlweise mit **Docker** oder klassisch mit nginx + PHP-FPM
 - **Auto-Update:** Ein neuer Stand auf GitHub ist nach spätestens ~2 Minuten auf dem Server aktiv (inkl. Backup, Datenbank-Migration und automatischem Zurücksetzen bei Fehlern)
+- **Auch ohne Webseite:** Auf Wunsch läuft das ganze System in der Resource [`document_system`](fivem/document_system/README.md) direkt im FiveM-Server
 - Konzept und Etappenplan: [`docs/KONZEPT.md`](docs/KONZEPT.md)
 
 ## Dokumentarten
@@ -242,6 +243,7 @@ php bin/sams twofa off|optional|ranks|all  Zwei-Faktor-Anmeldung für alle umste
 php bin/sams backup [tag]            Backup erstellen        php bin/sams backups   Backups auflisten
 php bin/sams restore <datei>         Backup einspielen
 php bin/sams maintenance on|off      Wartungsmodus
+php bin/sams export-ingame [ordner]  Umzug in den Betrieb ohne Webseite (Archiv in storage/export/)
 bin/update.sh [--force]              Update sofort ausführen
 ```
 
@@ -256,6 +258,18 @@ Täglich um 04:30 (`sams-backup.timer`) und vor jedem Update. Aufbewahrung: `BAC
 Die FiveM-Resource [`fivem/document_tablet`](fivem/document_tablet) bringt das System ins Spiel: Anmeldung im Tablet mit den normalen Zugangsdaten, Drucker in der Spielwelt (Verwaltung im Tablet per „Aktuelle Position übernehmen“), Druckaufträge, die am Drucker als ox_inventory-Item abgeholt werden, und Dokument-Items zum Ansehen (Klemmbrett-Animation), Zeigen und Weitergeben. Installation und Einstellungen: [`fivem/document_tablet/README.md`](fivem/document_tablet/README.md).
 
 Voraussetzung ist HTTPS für das Websystem (das Einrichtungsskript richtet es ein), da das Tablet die Seite einbettet.
+
+### Betrieb ohne Webseite (optional)
+
+Statt auf einem Webserver kann das System komplett im FiveM-Server laufen: Resource `document_system` neben `document_tablet`, `set sams_url "local"`. Nichts ist von außen erreichbar. Der Betrieb mit Webseite bleibt die Vorgabe und ändert sich dadurch nicht.
+
+```bash
+bin/ingame/build                   # baut dist/document_system und dist/document_tablet (braucht npm)
+php bin/sams export-ingame         # Umzug: Datenbank und Dateien der Webseite als Archiv
+node tests/ingame/run.js           # Test im nachgestellten Spielserver (braucht Playwright)
+```
+
+Einrichtung, Umzug und Unterschiede: [`fivem/document_system/README.md`](fivem/document_system/README.md).
 
 ### API für FiveM-Resourcen
 
@@ -397,7 +411,7 @@ Nachrichten werden über eine Warteschlange verschickt; `php bin/sams cron` läu
 ## Tests und Absicherung der Auto-Updates
 
 - `php tests/run.php` startet das System mit einer frischen Testdatenbank auf einem eigenen Port und spielt alle wichtigen Abläufe durch (Anmeldung, Akten, Dokumente, Freigaben, Abrechnung, Dienstzeit, Tablet-API, Personal, Ausbildung, Wiki, Portal, Vorlagen, Discord-Warteschlange). Die echte `.env` und Datenbank bleiben unberührt. `php tests/run.php documents` testet nur einen Bereich.
-- Auf GitHub laufen die Tests bei jedem Push automatisch (`.github/workflows/tests.yml`), dazu die Migrationen auf MariaDB und die Lua-Syntax der FiveM-Resource. Erst zusammenführen, wenn alles grün ist.
+- Auf GitHub laufen die Tests bei jedem Push automatisch (`.github/workflows/tests.yml`), dazu die Migrationen auf MariaDB, die Lua-Teile der FiveM-Resource und der Betrieb ohne Webseite. Erst zusammenführen, wenn alles grün ist.
 - Nach jedem Auto-Update läuft `php bin/sams selftest` (Syntax aller Dateien, Datenbank, jede Dokumentvorlage) und die Seite wird aufgerufen. Schlägt etwas fehl, werden Code und Datenbank automatisch zurückgesetzt. Optional `UPDATE_HEALTH_URL`, falls der Server sich nicht über `APP_URL` erreicht.
 - Optional unter *Einstellungen → Sicherheit*: automatische Abmeldung nach X Minuten ohne Aktivität (Standard: aus).
 - Öffentliche Seiten (Echtheitsprüfung, Freigabe-Links, Bürgerportal) bremsen automatisierte Massenabfragen; normale Nutzung ist davon nicht betroffen.

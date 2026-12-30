@@ -19,7 +19,7 @@
 </div>
 <?php endforeach; ?>
 
-<?php if (!empty($me['is_superadmin']) && !legal_complete()): ?>
+<?php if (!empty($me['is_superadmin']) && !host_mode() && !legal_complete()): ?>
 <div class="flash warn">Die Regeln von FiveM verlangen auf Webseiten zu einem Server eine Kontakt-E-Mail und den Servernamen. <a href="<?= e(url('settings')) ?>#legal">Jetzt eintragen</a></div>
 <?php endif; ?>
 

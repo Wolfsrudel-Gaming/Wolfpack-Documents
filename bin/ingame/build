@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Baut die FiveM-Resource document_system (Betrieb ohne Webseite) aus diesem Projekt.
+#   bin/ingame/build [Zielordner]      Vorgabe: dist/  → dist/document_system und dist/document_tablet
+# Braucht: npm (lädt die PHP-Laufzeit), tar, openssl. Geladene Pakete bleiben in dist/.pakete und werden wiederverwendet.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+OUT="${1:-dist}"
+mkdir -p "$OUT/.pakete"
+PKG="$(cd "$OUT/.pakete" && pwd)"
+VERSION="$(tr -d '[:space:]' < VERSION)"
+
+# Feste Fassungen mit Prüfsumme: Abweichende Pakete werden nicht eingebaut
+declare -A SUM=(
+  [php-cgi-wasm]="BMytY9wVhtgZmgXyi8LLcyQ2e+h8cJXf6DbnKKIqx52DXX5y9RuDbmtYshDmXNYseLGv4lc+H1NlLmajZHjJKA=="
+  [php-wasm-gd]="yU0sqsdBRQW+XhHDAfJcHcpjlAlxViEmrlu8Ql4kOBMjwb1MEM7Xd9EKOLNfXsNL6C0FwZlTPuIpMag8zF68RQ=="
+  [php-wasm-mbstring]="Gnr7JnL8gGotFX6PKNHdunJVCSu7MAz2EYypK0FNUB1wg6n3JihGIvu3SqdVLbS36i9q9OEax63asZvSTSXrCA=="
+  [php-wasm-sqlite]="80uTk7OfY6kE/+0aSjoHsx2UcxMlIlX9aATZsds4dm40Amx6QmuhszVK5xh1aEqREZYA2DIupmtW1e+D0nxz6Q=="
+  [php-wasm-zlib]="xV73p7V+oyQczF8b2igH3X9BlDODRcQgvZQ+LEioIsdDH3TrnBm3Wrwan8YVxN8tJJaLcMD9bnv36e9jpHjQ/g=="
+)
+R="$OUT/document_system"
+rm -rf "$R/runtime" "$R/system" "$R/web" "$R/server" "$R/client"
+mkdir -p "$R/runtime" "$R/system/bin" "$R/system/public"
+
+for p in "${!SUM[@]}"; do
+  f="$PKG/$p-0.2.0.tgz"
+  [ -f "$f" ] || (cd "$PKG" && npm pack --silent "$p@0.2.0" >/dev/null)
+  if [ "$(openssl dgst -sha512 -binary "$f" | base64 -w0)" != "${SUM[$p]}" ]; then
+    echo "Prüfsumme von $p stimmt nicht – Abbruch." >&2
+    exit 1
+  fi
+  mkdir -p "$PKG/$p" && tar xzf "$f" -C "$PKG/$p" --strip-components=1
+done
+cp "$PKG/php-cgi-wasm/php8.3-cgi-node.js" "$R/runtime/"
+WASM="$(grep -o '[0-9a-f]\{40\}\.wasm' "$PKG/php-cgi-wasm/php8.3-cgi-node.js" | sort -u)"
+cp "$PKG/php-cgi-wasm/$WASM" "$R/runtime/php8.3-cgi.wasm"
+for p in php-wasm-gd php-wasm-mbstring php-wasm-sqlite php-wasm-zlib; do
+  for f in "$PKG/$p"/*.so; do case "$(basename "$f")" in php8.3-*|lib*) cp "$f" "$R/runtime/";; esac; done
+done
+cp "$PKG/php-cgi-wasm/LICENSE" "$R/runtime/php-wasm-LICENSE.txt"
+cp "$PKG/php-cgi-wasm/NOTICE" "$R/runtime/php-wasm-NOTICE.txt"
+cp bin/ingame/licenses/* "$R/runtime/"
+chmod -R u=rwX,go=rX "$R/runtime"
+
+cp -r fivem/document_system/. "$R/"
+cp -r public/assets "$R/web/assets"
+cp -r app lang database VERSION "$R/system/"
+cp bin/host.php "$R/system/bin/"
+# Nur Seiten, die im Spiel gebraucht werden: keine Einrichtung, keine Webhooks
+for f in index tablet doc share verify portal legal bench forge hack api; do cp "public/$f.php" "$R/system/public/"; done
+sed -i "s/^version '.*'/version '$VERSION'/" "$R/fxmanifest.lua"
+
+rm -rf "$OUT/document_tablet"
+cp -r fivem/document_tablet "$OUT/document_tablet"
+echo "Fertig: $R ($(du -sh "$R" | cut -f1)), Version $VERSION"

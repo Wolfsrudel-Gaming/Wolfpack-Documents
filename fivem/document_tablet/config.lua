@@ -6,6 +6,10 @@
 
         set sams_url "https://sams.deinserver.de"
         set sams_api_key "Wert von API_KEY aus der .env des Websystems"
+
+    Betrieb ohne Webseite (Resource document_system im selben Server, kein Schlüssel nötig):
+
+        set sams_url "local"
 ]]
 
 Config = {}
@@ -18,6 +22,10 @@ Config.Command = 'tablet'
 Config.TabletItem = 'document_tablet'  -- ältere Tablets (sams_tablet) gelten weiter
 -- Befehl nur erlauben, wenn das Tablet-Item im Inventar ist
 Config.CommandRequiresItem = true
+
+-- Nur ohne Webseite (sams_url "local"): Bürgerportal und Echtheitsprüfung im Tablet öffnen, ohne Dienstzugang
+Config.PortalCommand = 'buergerportal'
+Config.VerifyCommand = 'echtheit'
 
 -- Item, das beim Drucken ausgegeben wird
 Config.DocumentItem = 'sams_document'

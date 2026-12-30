@@ -341,10 +341,28 @@ final class IdCard
         return (string) ($sum % 10);
     }
 
+    /** Buchstaben mit Akzenten durch Grundbuchstaben ersetzen (ohne iconv im Betrieb im Spielserver über eine Liste). */
+    private static function ascii(string $s): string
+    {
+        if (function_exists('iconv')) {
+            return (string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s);
+        }
+        static $map = null;
+        if ($map === null) {
+            foreach (['A' => 'ÀÁÂÃÅĀĂĄ', 'C' => 'ÇĆČĈ', 'D' => 'ĎĐÐ', 'E' => 'ÈÉÊËĒĖĘĚ', 'G' => 'ĞĢ', 'H' => 'Ħ', 'I' => 'ÌÍÎÏĪĮİ', 'K' => 'Ķ', 'L' => 'ŁĹĽĻ', 'N' => 'ÑŃŇŅ',
+                'O' => 'ÒÓÔÕØŌŐ', 'R' => 'ŔŘ', 'S' => 'ŚŠŞȘ', 'T' => 'ŤŢȚ', 'U' => 'ÙÚÛŪŮŰŲ', 'W' => 'Ŵ', 'Y' => 'ÝŸ', 'Z' => 'ŹŻŽ', 'AE' => 'Æ', 'OE' => 'Œ', 'TH' => 'Þ'] as $to => $from) {
+                foreach (mb_str_split($from) as $c) {
+                    $map[$c] = (string) $to;
+                }
+            }
+        }
+        return (string) preg_replace('/[^\x00-\x7F]/', '', strtr($s, $map));
+    }
+
     public static function mrzText(string $s, int $len = 0): string
     {
         $s = strtr(mb_strtoupper($s), ['Ä' => 'AE', 'Ö' => 'OE', 'Ü' => 'UE', 'ß' => 'SS', 'ẞ' => 'SS']);
-        $s = preg_replace('/[^A-Z0-9<]/', '<', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s);
+        $s = preg_replace('/[^A-Z0-9<]/', '<', self::ascii($s) ?: $s);
         return $len ? substr(str_pad($s, $len, '<'), 0, $len) : $s;
     }
 

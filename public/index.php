@@ -17,6 +17,7 @@ $routes = [
     'profile'         => '',
     'search'          => '',
     'ping'            => '',
+    'fetch_file'      => '',
     'notifications'   => '',
     'patients'        => 'patients.view',
     'patient'         => 'patients.view',

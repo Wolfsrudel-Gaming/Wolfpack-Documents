@@ -225,6 +225,8 @@ function end_sessions(int $userId, bool $keepCurrent = false): void
     q('UPDATE users SET session_version = session_version + 1 WHERE id = ?', [$userId]);
     if ($keepCurrent && (int) ($_SESSION['uid'] ?? 0) === $userId) {
         $_SESSION['sv'] = (int) scalar('SELECT session_version FROM users WHERE id = ?', [$userId]);
+        // Im Tablet gehört die Anmeldung im Spiel dazu, sonst wäre sie nach dem ersten eigenen Passwort sofort wieder weg
+        q('UPDATE tablet_tokens SET session_version = ? WHERE id = ? AND user_id = ? AND revoked = 0', [$_SESSION['sv'], (int) ($_SESSION['tablet'] ?? 0), $userId]);
         current_user(true);
     }
 }
@@ -242,6 +244,20 @@ function generate_password(): string
         $parts[] = $s;
     }
     return implode('-', $parts);
+}
+
+/** Notfall über die Konsole: Einmalpasswort setzen, Sperre und Zwei-Faktor-Anmeldung aufheben. Gibt das Passwort zurück. */
+function reset_user_password(array $u, string $via): string
+{
+    $pw = generate_password();
+    update('users', (int) $u['id'], [
+        'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'must_change_password' => 1, 'active' => 1,
+        'totp_enabled' => 0, 'totp_secret' => '', 'recovery_codes' => '',
+    ]);
+    end_sessions((int) $u['id']);
+    q('DELETE FROM login_attempts WHERE username = ?', [$u['username']]);
+    audit('user.password_reset', 'user', (int) $u['id'], $u['username'] . ' – ' . $via);
+    return $pw;
 }
 
 function password_problems(string $password, string $username = ''): array

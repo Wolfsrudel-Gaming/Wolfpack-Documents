@@ -217,7 +217,7 @@ ob_start(); ?>
     </div>
 </div>
 
-<?php if ($onetime): $loginText = "Zugang zum " . org('org_short') . "-System\nAdresse: " . base_url() . "\nBenutzername: " . $onetime['username'] . "\n" . ($onetime['kind'] === 'create' ? 'Startpasswort' : 'Neues Einmalpasswort') . ": " . $onetime['password'] . "\nBeim ersten Login legst du ein eigenes Passwort fest."; ?>
+<?php if ($onetime): $loginText = "Zugang zum " . org('org_short') . "-System\n" . (host_mode() ? "Anmeldung: im Spiel am DocumentTablet" : "Adresse: " . base_url()) . "\nBenutzername: " . $onetime['username'] . "\n" . ($onetime['kind'] === 'create' ? 'Startpasswort' : 'Neues Einmalpasswort') . ": " . $onetime['password'] . "\nBeim ersten Login legst du ein eigenes Passwort fest."; ?>
 <section class="card onetime">
     <h2><?= $onetime['kind'] === 'create' ? 'Konto angelegt – Zugangsdaten' : 'Passwort zurückgesetzt – neues Einmalpasswort' ?></h2>
     <p>Gib diese Daten an <strong><?= e($user['name']) ?></strong> weiter (z. B. per Discord-Direktnachricht). Das Passwort wird <strong>nur jetzt</strong> angezeigt und muss beim ersten Login geändert werden.</p>

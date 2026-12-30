@@ -298,7 +298,7 @@ function store_object_file(array $file, int $objectId, string $title, int $userI
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || $file['size'] > attachment_max_bytes()) {
         return [null, 'Bitte eine Datei bis ' . round(attachment_max_bytes() / 1048576) . ' MB auswählen.'];
     }
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: '';
+    $mime = file_mime($file['tmp_name']);
     if (!isset(ATTACHMENT_TYPES[$mime])) {
         return [null, 'Erlaubt sind Bilder (JPG, PNG, WebP, GIF) und PDF-Dateien.'];
     }

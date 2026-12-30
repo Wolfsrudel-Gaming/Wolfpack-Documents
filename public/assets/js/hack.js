@@ -3,6 +3,7 @@
     'use strict';
     var session = document.body.dataset.session;
     var home = 'hack.php?s=' + encodeURIComponent(session);
+    var visit = window.SAMSGo || function (u) { location.href = u; }; // SAMSGo: Betrieb ohne Webseite
     var $ = function (id) { return document.getElementById(id); };
     var post = function (data) {
         return fetch('hack.php', { method: 'POST', body: new URLSearchParams(Object.assign({ s: session }, data)) }).then(function (r) { return r.json(); });
@@ -20,7 +21,7 @@
 
     // ------------------------------------------- Stand: Stufen, Rückverfolgung, Uhr
     var st, since, gone = false;
-    var leave = function (ms) { if (!gone) { gone = true; setTimeout(function () { location.href = home; }, ms); } };
+    var leave = function (ms) { if (!gone) { gone = true; setTimeout(function () { visit(home); }, ms); } };
     var state = function (x) {
         st = x;
         since = Date.now();
@@ -101,7 +102,7 @@
                 if (r.clear) { mem.out = []; out.textContent = ''; }
                 state(r);
                 if (r.quit) { keep(); top.querySelector('form').submit(); return; }
-                if (r.go) { keep(); location.href = home + '&' + new URLSearchParams(r.go); return; }
+                if (r.go) { keep(); visit(home + '&' + new URLSearchParams(r.go)); return; }
                 ready();
                 if (r.edit) { ed.show(r.edit.file, r.edit.text); }
             });

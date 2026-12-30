@@ -136,7 +136,7 @@ function fitness_document_issued(int $docId, string $type, array $data, ?array $
             fitness_record($u, ['kind' => $kind, 'result' => $result, 'restrictions' => mb_substr((string) ($data['conditions'] ?? ''), 0, 2000),
                 'examined_on' => $examined, 'valid_until' => $valid, 'examiner' => mb_substr($doctor . ' (' . org('org_short') . ')', 0, 190),
                 'document_id' => $docId, 'source_faction_id' => fid(), 'recorded_by' => (int) $issuer['id']]);
-            q("UPDATE agency_requests SET status = 'done', answer = ?, answered_by = ?, answered_at = ? WHERE faction_id = ? AND to_faction_id = ? AND status IN ('open', 'in_progress')
+            q("UPDATE agency_requests SET status = 'answered', answer = ?, answered_by = ?, answered_at = ? WHERE faction_id = ? AND to_faction_id = ? AND status IN ('open', 'in_progress')
                 AND reference = ?", ['Bescheinigung ausgestellt: ' . $number, $issuer['id'], now(), $fid, fid(), 'fitness:' . $u['id'] . ':' . $kind]);
         }
         if (!isset($shared[$fid])) {

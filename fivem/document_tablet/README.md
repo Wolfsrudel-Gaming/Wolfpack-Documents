@@ -15,6 +15,7 @@ Bringt **Wolfpack Documents** (Dokumenten- und Aktensystem) ins Spiel:
 - optional [ox_target](https://github.com/overextended/ox_target) (sonst Interaktion per Taste E)
 - optional es_extended (ESX Legacy) mit esx_billing, esx_addonaccount und [oxmysql](https://github.com/overextended/oxmysql) für Rechnungen und `/akte`
 - Websystem ab Version 1.4 über **HTTPS** erreichbar (das Tablet bettet die Seite ein; ohne HTTPS funktioniert die Anmeldung im Tablet nicht)
+  oder die Resource [`document_system`](../document_system/README.md) im selben Server (Betrieb ohne Webseite, `set sams_url "local"`)
 
 ## Installation
 
@@ -58,6 +59,7 @@ Andere Skripte müssen nicht geändert werden: `exports.sams_tablet:…`, `depen
 | `Config.PrinterBlip` | Kartensymbol für Drucker (nur für angemeldete Mitarbeitende, wenn im Websystem aktiviert) |
 | `Config.DutyCommand` | Befehl zum Stempeln (Standard `/dienst`, `nil` = aus; Name im Websystem einstellbar) |
 | `Config.AkteCommand` | Akte am nächsten Spieler (Standard `/akte`, `nil` = aus; Name im Websystem einstellbar) |
+| `Config.PortalCommand` / `VerifyCommand` | Nur ohne Webseite: Bürgerportal (`/buergerportal`) und Echtheitsprüfung (`/echtheit`) für alle Spieler, `nil` = aus |
 | `Config.BillSender` | Absender-Kennung der Rechnungen in esx_billing |
 | `Config.DutyEndOnDisconnect` | Beim Verlassen des Servers automatisch ausstempeln |
 | `Config.Pharmacies` | Apotheken (Position, optional Ped und Kartensymbol), an denen Rezepte eingelöst werden |
@@ -72,7 +74,7 @@ Andere Skripte müssen nicht geändert werden: `exports.sams_tablet:…`, `depen
 
 - Der Spieler meldet sich im Tablet an. Der Spielserver erhält vom Websystem einen Anmelde-Schlüssel, der **nur auf dem Server** gespeichert wird (an die FiveM-Lizenz gebunden, 30 Tage gültig).
 - Beim Öffnen erzeugt der Server einen Einmal-Link (60 Sekunden gültig), mit dem das Tablet eine normale Sitzung im Websystem öffnet.
-- Abmelden im Tablet, „Alle Sitzungen beenden“ durch die Leitung, Passwortwechsel oder Kontosperre beenden die Tablet-Anmeldung sofort. Aktive Tablets sieht jeder unter *Mein Profil*.
+- Abmelden im Tablet, „Alle Sitzungen beenden“ durch die Leitung, Passwortwechsel an einem anderen Gerät oder Kontosperre beenden die Tablet-Anmeldung sofort. Aktive Tablets sieht jeder unter *Mein Profil*.
 
 ## Dienstzeit
 

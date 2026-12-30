@@ -38,7 +38,7 @@ function notify_user(int $userId, string $kind, string $title, string $link = ''
             'link' => $link, 'created_at' => now()]);
         $u = one('SELECT discord_id, notify_discord FROM users WHERE id = ? AND active = 1', [$userId]);
         if ($u && (int) $u['notify_discord'] && $u['discord_id'] !== '') {
-            notify_dm((string) $u['discord_id'], '🔔 ' . $title . ($link !== '' ? "\n" . base_url() . '/' . ltrim($link, '/') : ''));
+            notify_dm((string) $u['discord_id'], '🔔 ' . $title . ($link !== '' ? web_link($link, "\n") : ''));
         }
     } catch (PDOException $e) {
         // vor der Migration

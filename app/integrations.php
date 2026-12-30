@@ -249,7 +249,7 @@ function integration_event(string $event, array $payload, ?int $factionId = null
         return; // vor der Migration
     }
     static $registered = false;
-    if (!$registered && PHP_SAPI !== 'cli' && integration_has_webhooks()) {
+    if (!$registered && PHP_SAPI !== 'cli' && !host_mode() && integration_has_webhooks()) {
         $registered = true;
         register_shutdown_function(function () {
             if (function_exists('fastcgi_finish_request')) {
@@ -377,6 +377,10 @@ function integration_signature(string $body, string $secret, string $timestamp):
 
 function integration_http_post(string $url, string $body, array $headers, int $timeout = 4): array
 {
+    if (host_mode()) {
+        $r = host_http('POST', $url, array_merge(['User-Agent: Wolfpack-Documents (' . SAMS_VERSION . ')', 'Content-Type: application/json'], $headers), $body, $timeout);
+        return [$r['status'], $r['body']];
+    }
     $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => $timeout, 'ignore_errors' => true, 'content' => $body,
         'header' => implode("\r\n", array_merge(['User-Agent: Wolfpack-Documents (' . SAMS_VERSION . ')', 'Content-Type: application/json'], $headers))]]);
     $res = @file_get_contents($url, false, $ctx);

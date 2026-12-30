@@ -100,6 +100,17 @@ lib.callback.register('sams:tablet:open', function(src)
     return { loggedIn = true, user = s.user, url = data.url, origin = data.origin }
 end)
 
+--- Ohne Webseite: Bürgerportal und Echtheitsprüfung im Tablet öffnen (sonst im Browser erreichbar)
+lib.callback.register('sams:tablet:isLocal', function()
+    return Api.isLocal()
+end)
+
+lib.callback.register('sams:tablet:page', function(_, name)
+    local page = (name == 'portal' or name == 'verify') and Api.localPage(name)
+    if not page then return { error = Config.Text.offline } end
+    return { loggedIn = true, guest = true, url = page.url, origin = page.origin }
+end)
+
 lib.callback.register('sams:tablet:login', function(src, form)
     if type(form) ~= 'table' or type(form.username) ~= 'string' or type(form.password) ~= 'string' then
         return { status = 'invalid', message = 'Ungültige Eingabe.' }

@@ -228,7 +228,7 @@
         $('end').innerHTML = '<h2>Zu lange gebraucht</h2><p>Hier geht es nicht mehr weiter.</p>';
         const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Weggehen'; b.onclick = () => leave('forgeFailed'); $('end').appendChild(b);
     }
-    const leave = what => { quiet(); if (plan.test) { location.href = plan.back; } else { tell(what); } };
+    const leave = what => { quiet(); if (plan.test) { (window.SAMSGo || (u => { location.href = u; }))(plan.back); } else { tell(what); } };
 
     /** Alles fertig: unter der Lupe ansehen, bis die Farbe trocken ist. */
     function inspect() {

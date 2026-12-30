@@ -204,7 +204,7 @@ function issue_document(array $type, ?array $patient, ?array $case, array $data,
     if (!empty($data['_dispatch'])) {
         q('UPDATE dispatch_incidents SET document_id = ? WHERE id = ? AND faction_id = ?', [$id, (int) $data['_dispatch'], fid()]);
     }
-    notify_patient_dm($patient['id'] ?? null, 'Der ' . org('org_short') . ' hat für dich ein neues Dokument ausgestellt: ' . $type['title'] . ' (' . $number . '). Du findest es im Bürgerportal: ' . base_url() . '/portal.php?page=documents');
+    notify_patient_dm($patient['id'] ?? null, 'Der ' . org('org_short') . ' hat für dich ein neues Dokument ausgestellt: ' . $type['title'] . ' (' . $number . '). Du findest es im Bürgerportal' . (web_link('portal.php?page=documents', ': ') ?: '.'));
     return $id;
 }
 
