@@ -3,7 +3,8 @@
 Das ganze Dokumentensystem läuft in dieser Resource, direkt im FiveM-Server. Kein Webserver, keine Domain, keine Datenbank
 zum Einrichten. Spieler benutzen es wie gewohnt über das DocumentTablet. Von außen ist nichts erreichbar.
 
-> **Zuerst auf einem Testserver ausprobieren.** Die Resource ist mit einem nachgestellten FiveM-Server geprüft, aber noch nicht in einem echten.
+> **Zuerst auf einem Testserver ausprobieren.** Die Resource ist mit einem nachgestellten FiveM-Server unter Linux und Windows
+> geprüft, aber noch nicht in einem echten.
 
 ## Voraussetzungen
 
@@ -92,6 +93,12 @@ Discord-Webhooks werden wie bisher im System unter *Verwaltung → Discord* eing
 | Freigabe-Links nach außen | entfallen |
 | Mehrere Spielserver an einem Portal | jeder Server hat seine eigenen Daten |
 | Andockstellen per HTTP und Exports | nur per Exports von `document_tablet` |
+
+## Wie viele Spieler gleichzeitig?
+
+Seiten werden nacheinander bearbeitet. Gemessen: etwa 90 ms je Seite unter Linux, 150–260 ms auf einem Windows-Rechner, auf dem
+nebenbei gespielt wurde. Das sind rund 4 bis 10 Seiten pro Sekunde für alle Spieler zusammen. Mehr reiht sich ein, der Spielserver
+selbst wird dadurch nicht langsamer. Wird es zu voll (`documents status` zeigt lange Zeiten), ist der Betrieb mit Webseite schneller.
 
 ## Sicherheit
 
